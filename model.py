@@ -187,12 +187,12 @@ THEMES = {
     **{key: {"name": name, "foreground": fg, "background": bg, "cursor": fg,
              "palette": GNOME_PALETTE.copy()}
        for key, name, fg, bg in (
-           ("gnome-black-on-light-yellow", "浅黄背景黑字", "#000000", "#ffffdd"),
+           ("gnome-black-on-light-yellow", "浅黄黑字", "#000000", "#ffffdd"),
            ("gnome-black-on-white", "白底黑字", "#000000", "#ffffff"),
            ("gnome-gray-on-black", "黑底灰字", "#aaaaaa", "#000000"),
            ("gnome-white-on-black", "黑底白字", "#ffffff", "#000000"),
            ("gnome-green-on-black", "黑底绿字", "#00ff00", "#000000"),
-           ("ubuntu-default", "Ubuntu 默认", "#ffffff", "#300a24"),
+           ("ubuntu-default", "Ubuntu", "#ffffff", "#300a24"),
        )},
     "solarized-light": {
         "name": "Solarized Light", "foreground": "#657b83", "background": "#fdf6e3", "cursor": "#657b83",
@@ -247,6 +247,7 @@ THEMES = {
         "name": "Ayu Light", "foreground": "#5c6166", "background": "#fcfcfc", "cursor": "#f29718",
         "palette": ["#fcfcfc", "#e65050", "#86b300", "#a37acc", "#eba400", "#fa8532", "#4cbf99", "#5c6166",
                     "#adaeb1", "#e65050", "#86b300", "#a37acc", "#eba400", "#fa8532", "#4cbf99", "#5c6166"],
+        "accent": "#a37acc",
     },
     "ayu-dark": {
         "name": "Ayu Dark", "foreground": "#bfbdb6", "background": "#10141c", "cursor": "#e6b450",
@@ -262,6 +263,18 @@ THEMES = {
         "name": "Breadog", "foreground": "#362c24", "background": "#f1ebe6", "cursor": "#362c24",
         "palette": ["#f1ebe6", "#b10b00", "#007232", "#9a5500", "#005cb4", "#9b0097", "#006a78", "#362c24",
                     "#736354", "#b10b00", "#007232", "#9a5500", "#005cb4", "#9b0097", "#006a78", "#362c24"],
+    },
+    "claude-light": {
+        "name": "Claude Light", "foreground": "#141413", "background": "#faf9f5", "cursor": "#d97757",
+        "palette": ["#faf9f5", "#b53333", "#526b32", "#89550e", "#28618a", "#795491", "#246a64", "#141413",
+                    "#6b6962", "#b53333", "#526b32", "#89550e", "#28618a", "#795491", "#246a64", "#141413"],
+        "accent": "#a64323",
+    },
+    "claude-dark": {
+        "name": "Claude Dark", "foreground": "#faf9f5", "background": "#262624", "cursor": "#d97757",
+        "palette": ["#262624", "#f28b82", "#bcd1a2", "#efc27e", "#8fc0e6", "#d4b6e6", "#8bcec4", "#faf9f5",
+                    "#b0aea5", "#f28b82", "#bcd1a2", "#efc27e", "#8fc0e6", "#d4b6e6", "#8bcec4", "#faf9f5"],
+        "accent": "#ee9771",
     },
     "clawbeige-light": {
         "name": "ClawBeige Light", "foreground": "#2c2420", "background": "#f8f8f6", "cursor": "#c15f3c",
@@ -317,6 +330,68 @@ THEMES = {
         "name": "VintageLight", "foreground": "#000000", "background": "#ffffff", "cursor": "#316ac5",
         "palette": ["#ffffff", "#cd3131", "#a31515", "#0000ff", "#000000", "#0000ff", "#0000ff", "#000000",
                     "#666666", "#cd3131", "#a31515", "#0000ff", "#000000", "#0000ff", "#0000ff", "#000000"],
+        "accent": "#316ac5",
+    },
+    # Curated community terminal schemes from mbadolato/iTerm2-Color-Schemes (MIT).
+    "catppuccin-latte": {
+        "name": "Catppuccin Latte", "foreground": "#4c4f69", "background": "#eff1f5", "cursor": "#dc8a78",
+        "palette": ["#bcc0cc", "#d20f39", "#40a02b", "#df8e1d", "#1e66f5", "#ea76cb", "#179299", "#5c5f77",
+                    "#acb0be", "#e7103f", "#46b02f", "#e49931", "#3878f6", "#ef95d7", "#19a1a8", "#6c6f85"],
+        "accent": "#1e66f5",
+    },
+    "catppuccin-frappe": {
+        "name": "Catppuccin Frappe", "foreground": "#c6d0f5", "background": "#303446", "cursor": "#f2d5cf",
+        "palette": ["#51576d", "#e78284", "#a6d189", "#e5c890", "#8caaee", "#f4b8e4", "#81c8be", "#b5bfe2",
+                    "#626880", "#eda0a2", "#b9dba2", "#ecd7ae", "#adc2f3", "#f38ed8", "#98d2ca", "#a5adce"],
+        "accent": "#8caaee",
+    },
+    "catppuccin-macchiato": {
+        "name": "Catppuccin Macchiato", "foreground": "#cad3f5", "background": "#24273a", "cursor": "#f4dbd6",
+        "palette": ["#494d64", "#ed8796", "#a6da95", "#eed49f", "#8aadf4", "#f5bde6", "#8bd5ca", "#b8c0e0",
+                    "#5b6078", "#f2a7b2", "#bde3b0", "#f4e3c1", "#adc5f7", "#f493da", "#a5ded6", "#a5adcb"],
+        "accent": "#8aadf4",
+    },
+    "catppuccin-mocha": {
+        "name": "Catppuccin Mocha", "foreground": "#cdd6f4", "background": "#1e1e2e", "cursor": "#f5e0dc",
+        "palette": ["#45475a", "#f38ba8", "#a6e3a1", "#f9e2af", "#89b4fa", "#f5c2e7", "#94e2d5", "#bac2de",
+                    "#585b70", "#f7aec2", "#c2ecbf", "#fcd682", "#aeccfc", "#f398da", "#b1eae1", "#a6adc8"],
+        "accent": "#89b4fa",
+    },
+    "dracula": {
+        "name": "Dracula", "foreground": "#f8f8f2", "background": "#282a36", "cursor": "#f8f8f2",
+        "palette": ["#21222c", "#ff5555", "#50fa7b", "#f1fa8c", "#bd93f9", "#ff79c6", "#8be9fd", "#f8f8f2",
+                    "#6272a4", "#ff6e6e", "#69ff94", "#ffffa5", "#d6acff", "#ff92df", "#a4ffff", "#ffffff"],
+        "accent": "#bd93f9",
+    },
+    "kanagawa": {
+        "name": "Kanagawa", "foreground": "#dcd7ba", "background": "#1f1f28", "cursor": "#dcd7ba",
+        "palette": ["#090618", "#c34043", "#76946a", "#c0a36e", "#7e9cd8", "#957fb8", "#6a9589", "#c8c093",
+                    "#727169", "#e82424", "#98bb6c", "#e6c384", "#7fb4ca", "#938aa9", "#7aa89f", "#dcd7ba"],
+        "accent": "#7e9cd8",
+    },
+    "nord": {
+        "name": "Nord", "foreground": "#d8dee9", "background": "#2e3440", "cursor": "#eceff4",
+        "palette": ["#3b4252", "#bf616a", "#a3be8c", "#ebcb8b", "#81a1c1", "#b48ead", "#88c0d0", "#e5e9f0",
+                    "#596377", "#bf616a", "#a3be8c", "#ebcb8b", "#81a1c1", "#b48ead", "#8fbcbb", "#eceff4"],
+        "accent": "#88c0d0",
+    },
+    "one-dark": {
+        "name": "One Dark", "foreground": "#abb2bf", "background": "#21252b", "cursor": "#528bff",
+        "palette": ["#21252b", "#e06c75", "#98c379", "#e5c07b", "#61afef", "#c678dd", "#56b6c2", "#abb2bf",
+                    "#767676", "#e06c75", "#98c379", "#e5c07b", "#61afef", "#c678dd", "#56b6c2", "#abb2bf"],
+        "accent": "#61afef",
+    },
+    "rose-pine-dawn": {
+        "name": "Rosé Pine Dawn", "foreground": "#575279", "background": "#faf4ed", "cursor": "#575279",
+        "palette": ["#f2e9e1", "#b4637a", "#286983", "#ea9d34", "#56949f", "#907aa9", "#d7827e", "#575279",
+                    "#9893a5", "#b4637a", "#286983", "#ea9d34", "#56949f", "#907aa9", "#d7827e", "#575279"],
+        "accent": "#286983",
+    },
+    "rose-pine": {
+        "name": "Rosé Pine", "foreground": "#e0def4", "background": "#191724", "cursor": "#e0def4",
+        "palette": ["#26233a", "#eb6f92", "#31748f", "#f6c177", "#9ccfd8", "#c4a7e7", "#ebbcba", "#e0def4",
+                    "#6e6a86", "#eb6f92", "#31748f", "#f6c177", "#9ccfd8", "#c4a7e7", "#ebbcba", "#e0def4"],
+        "accent": "#c4a7e7",
     },
 }
 
@@ -328,6 +403,23 @@ INTERFACE_THEMES = {"follow-terminal": "跟随终端配色（推荐）", "system
 def blend_colors(background, foreground, amount):
     return "#" + "".join(f"{round(bg + (fg - bg) * amount):02x}"
                          for bg, fg in zip(bytes.fromhex(background[1:]), bytes.fromhex(foreground[1:])))
+
+
+def relative_luminance(color):
+    def channel(value):
+        value /= 255.0
+        return value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4
+    red, green, blue = bytes.fromhex(color[1:])
+    return 0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue)
+
+
+def is_dark_color(color):
+    return relative_luminance(color) < 0.35
+
+
+def contrast_ratio(first, second):
+    darker, lighter = sorted((relative_luminance(first), relative_luminance(second)))
+    return (lighter + 0.05) / (darker + 0.05)
 
 
 def terminal_palette(name):
@@ -354,12 +446,38 @@ def interface_colors(settings):
     foreground = "#d0d0d0" if name == "gnome-green-on-black" else theme["foreground"]
     accent = ("#e95420" if name == "ubuntu-default" else
               "#00af00" if name == "gnome-green-on-black" else
+              theme["palette"][12] if name in ("gnome-gray-on-black", "gnome-white-on-black") else
               theme.get("accent", theme["palette"][4]))
+    accent_fg = ("#ffffff" if contrast_ratio("#ffffff", accent) >= contrast_ratio("#141413", accent)
+                 else "#141413")
+    dark = is_dark_color(background)
+    # Catppuccin-inspired tonal surface ladder:
+    # crust (recessed) < background (base) < surface (chrome) < elevated (cards/inputs) < hover
+    crust = (blend_colors(background, "#000000", 0.22) if dark
+             else blend_colors(background, foreground, 0.035))
+    surface = blend_colors(background, foreground, 0.06)
+    if dark:
+        elevated = blend_colors(background, foreground, 0.10)
+        hover = blend_colors(background, foreground, 0.15)
+        border_subtle = blend_colors(background, foreground, 0.14)
+        border = blend_colors(background, foreground, 0.24)
+    else:
+        elevated = (blend_colors(background, foreground, 0.04)
+                    if relative_luminance(background) > 0.92
+                    else blend_colors(background, "#ffffff", 0.65))
+        hover = blend_colors(background, foreground, 0.10)
+        border_subtle = blend_colors(background, foreground, 0.12)
+        border = blend_colors(background, foreground, 0.22)
     return {"background": background, "foreground": foreground, "accent": accent,
-            "surface": blend_colors(background, foreground, 0.06),
-            "hover": blend_colors(background, foreground, 0.12),
-            "border": blend_colors(background, foreground, 0.25),
-            "selection": blend_colors(background, accent, 0.25)}
+            "accent_fg": accent_fg,
+            "crust": crust,
+            "surface": surface,
+            "elevated": elevated,
+            "hover": hover,
+            "border_subtle": border_subtle,
+            "border": border,
+            "subtext": blend_colors(background, foreground, 0.66),
+            "selection": blend_colors(background, accent, 0.24)}
 
 
 BACKGROUND_DEFAULTS = {"background_opacity": 1.0, "background_image": "",

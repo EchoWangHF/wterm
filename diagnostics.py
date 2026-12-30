@@ -62,12 +62,12 @@ def setup_logging():
         return _LOG_PATH
 
     state_home = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
-    log_dir = state_home / "zterm"
+    log_dir = state_home / "ztermpy"
     log_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     if log_dir.is_symlink():
         raise OSError("Diagnostic directory must not be a symbolic link")
     log_dir.chmod(0o700)
-    log_path = log_dir / "zterm.log"
+    log_path = log_dir / "ztermpy.log"
     level_name = os.environ.get("ZTERM_LOG_LEVEL", "INFO").upper()
     level = logging.DEBUG if level_name == "DEBUG" else logging.INFO
 

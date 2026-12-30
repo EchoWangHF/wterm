@@ -7,8 +7,8 @@ import tempfile
 import time
 import unittest
 
-from model import (AliasStore, AppearanceStore, THEMES, default_appearance, interface_colors,
-                   BACKGROUND_DEFAULTS,
+from model import (AliasStore, AppearanceStore, THEMES, contrast_ratio, default_appearance,
+                   interface_colors, is_dark_color, BACKGROUND_DEFAULTS,
                    SSH_KEEPALIVE, bash_ssh_aliases, ssh_command, server_ssh_command,
                    validate_server, valid_alias)
 
@@ -79,12 +79,49 @@ class ModelTests(unittest.TestCase):
             "gnome-green-on-black": ("#00ff00", "#000000"),
             "ubuntu-default": ("#ffffff", "#300a24"),
         }
-        self.assertEqual(len(THEMES), 30)
+        self.assertEqual(len(THEMES), 42)
+        self.assertEqual(THEMES["ubuntu-default"]["name"], "Ubuntu")
+        self.assertEqual(THEMES["gnome-black-on-light-yellow"]["name"], "浅黄黑字")
         self.assertTrue({"classic", "dark", "light", "ocean"}.isdisjoint(THEMES))
+        for name in ("catppuccin-latte", "catppuccin-frappe", "catppuccin-macchiato",
+                     "catppuccin-mocha", "dracula", "kanagawa", "nord", "one-dark",
+                     "rose-pine", "rose-pine-dawn"):
+            self.assertIn(name, THEMES)
+            self.assertEqual(len(THEMES[name]["palette"]), 16)
         for name, (fg, bg) in expected.items():
             self.assertEqual((THEMES[name]["foreground"], THEMES[name]["background"]), (fg, bg))
             self.assertEqual(THEMES[name]["cursor"], fg)
         self.assertEqual(default_appearance()["theme"], "ubuntu-default")
+        self.assertEqual(
+            (THEMES["claude-light"]["name"], THEMES["claude-light"]["foreground"],
+             THEMES["claude-light"]["background"], THEMES["claude-light"]["cursor"]),
+            ("Claude Light", "#141413", "#faf9f5", "#d97757"),
+        )
+        self.assertEqual(
+            (THEMES["claude-dark"]["name"], THEMES["claude-dark"]["foreground"],
+             THEMES["claude-dark"]["background"], THEMES["claude-dark"]["cursor"]),
+            ("Claude Dark", "#faf9f5", "#262624", "#d97757"),
+        )
+        self.assertEqual(interface_colors(dict(default_appearance(), theme="claude-light"))["accent"], "#a64323")
+        self.assertEqual(interface_colors(dict(default_appearance(), theme="claude-dark"))["accent"], "#ee9771")
+        self.assertEqual(interface_colors(dict(default_appearance(), theme="vintage-light"))["accent"], "#316ac5")
+        self.assertEqual(interface_colors(dict(default_appearance(), theme="gnome-white-on-black"))["accent"], "#2a7bde")
+        self.assertEqual(interface_colors(dict(default_appearance(), theme="ayu-light"))["accent"], "#a37acc")
+        self.assertFalse(is_dark_color(THEMES["claude-light"]["background"]))
+        self.assertTrue(is_dark_color(THEMES["claude-dark"]["background"]))
+        self.assertGreater(contrast_ratio("#ffffff", "#000000"), 20)
+        self.assertLess(contrast_ratio("#222222", "#262624"), 1.5)
+        for key in THEMES:
+            colors = interface_colors(dict(default_appearance(), theme=key))
+            for token in ("background", "foreground", "crust", "surface", "elevated",
+                          "hover", "border_subtle", "border", "subtext", "selection",
+                          "accent", "accent_fg"):
+                self.assertRegex(colors[token], r"^#[0-9a-fA-F]{6}$")
+            best = max(contrast_ratio("#ffffff", colors["accent"]),
+                       contrast_ratio("#141413", colors["accent"]))
+            self.assertAlmostEqual(contrast_ratio(colors["accent_fg"], colors["accent"]), best)
+            self.assertGreaterEqual(contrast_ratio(colors["accent_fg"], colors["accent"]), 4.0,
+                                    f"accent_fg must be readable on {key}")
 
     def test_removed_themes_migrate_without_overwriting_custom_colors(self):
         old_presets = {
@@ -1871,7 +1908,7 @@ class TerminalTests(unittest.TestCase):
                 pump_until(lambda: not Path(f"/proc/{remote_pid}").exists())
                 self.assertEqual(store.load(), ["dev-server"])
                 self.assertNotIn("build-server", window.groups)
-                self.assertEqual(window.header.get_title(), "zTerm")
+                self.assertEqual(window.header.get_title(), "zTermPy")
                 self.assertIn("选择服务器", window.quota_label.get_text())
                 self.assertEqual(window.connection_label.get_text(), "未选择服务器")
                 self.assertFalse(window.reconnect.get_visible())
@@ -1889,6 +1926,111 @@ class TerminalTests(unittest.TestCase):
                 window.destroy()
                 while context.pending():
                     context.iteration(False)
+
+    def test_theme_picker_filtering_contrast_warning_live_preview_and_scoped_resets(self):
+        from app import AppearanceDialog, Window, rgba
+        from gi.repository import Gtk
+
+        with tempfile.TemporaryDirectory() as directory:
+            window = Window(enable_quota=False, store=AliasStore(Path(directory) / "servers.json"),
+                            command_factory=lambda _: ["/bin/sh", "-c", "read line"])
+            window.confirm = lambda *_: True
+            dialog = None
+            try:
+                window.server_list.select_row(window.rows[""])
+                session = window.current_session()
+                pump_until(lambda: session.alive)
+                session.terminal.set_font_scale(1.2)
+                original_bg = session.terminal.get_color_background_for_draw().to_string()
+
+                dialog = AppearanceDialog(window)
+                dialog.settings_stack.set_visible_child_name("colors")
+                pump_until(lambda: dialog.get_mapped())
+
+                # Light / dark filter counts and matching
+                visible_keys = lambda: [row.theme_key for row in dialog.theme.listbox.get_children()
+                                        if row.get_child_visible()]
+                dialog.theme.filter_buttons["light"].set_active(True)
+                pump_until(lambda: len(visible_keys()) < len(THEMES))
+                light_keys = visible_keys()
+                self.assertTrue(light_keys)
+                self.assertTrue(all(not is_dark_color(THEMES[k]["background"]) for k in light_keys))
+
+                dialog.theme.filter_buttons["dark"].set_active(True)
+                pump_until(lambda: set(visible_keys()).isdisjoint(light_keys))
+                dark_keys = visible_keys()
+                self.assertEqual(len(light_keys) + len(dark_keys), len(THEMES))
+                self.assertTrue(all(is_dark_color(THEMES[k]["background"]) for k in dark_keys))
+
+                dialog.theme.filter_buttons["all"].set_active(True)
+                dialog.theme.search.set_text("claude")
+                pump_until(lambda: visible_keys() == ["claude-light", "claude-dark"])
+                dialog.theme.search.set_text("浅黄")
+                pump_until(lambda: visible_keys() == ["gnome-black-on-light-yellow"])
+                dialog.theme.search.set_text("")
+                pump_until(lambda: len(visible_keys()) == len(THEMES))
+
+                # Live terminal color preview follows selected theme and restores on cancel
+                dialog.theme.set_active_id("claude-dark")
+                pump_until(lambda: session.terminal.get_color_background_for_draw().to_string()
+                           == rgba(THEMES["claude-dark"]["background"]).to_string())
+                self.assertFalse(dialog.contrast_warning.get_visible())
+
+                # Low-contrast custom colors trigger warning; scoped color reset clears it without touching font
+                dialog.font.set_font("Monospace Bold 14")
+                dialog.colors["foreground"].set_rgba(rgba("#282826"))
+                dialog.colors["foreground"].emit("color-set")
+                self.assertTrue(dialog.contrast_warning.get_visible())
+                dialog.reset_colors_button.clicked()
+                self.assertFalse(dialog.contrast_warning.get_visible())
+                self.assertEqual(dialog.values()["foreground"], THEMES["claude-dark"]["foreground"])
+                self.assertEqual(dialog.values()["font"], "Monospace Bold 14")
+
+                dialog.response(Gtk.ResponseType.CANCEL)
+                dialog = None
+                pump_until(lambda: session.terminal.get_color_background_for_draw().to_string() == original_bg)
+
+                # Saving theme change without changing font preserves temporary font_scale
+                dialog = AppearanceDialog(window)
+                dialog.theme.set_active_id("claude-light")
+                dialog.response(Gtk.ResponseType.OK)
+                dialog = None
+                self.assertAlmostEqual(session.terminal.get_font_scale(), 1.2)
+
+                # Changing font resets temporary font_scale to 1.0
+                dialog = AppearanceDialog(window)
+                dialog.font.set_font("Monospace 13")
+                dialog.font.emit("font-set")
+                dialog.response(Gtk.ResponseType.OK)
+                dialog = None
+                self.assertAlmostEqual(session.terminal.get_font_scale(), 1.0)
+            finally:
+                if dialog is not None:
+                    dialog.destroy()
+                window.close_window()
+                window.destroy()
+
+    def test_bundled_symbolic_icons_resolve_and_recolor(self):
+        from app import ICONS_DIR, register_icons, Gtk, Gdk
+
+        register_icons()
+        theme = Gtk.IconTheme.get_default()
+        svgs = sorted((ICONS_DIR / "hicolor/scalable/actions").glob("zterm-*-symbolic.svg"))
+        self.assertGreaterEqual(len(svgs), 24)
+        tint = Gdk.RGBA()
+        tint.parse("#e95420")
+        for svg in svgs:
+            icon_name = svg.stem
+            info = theme.lookup_icon(icon_name, 16, Gtk.IconLookupFlags.FORCE_SYMBOLIC)
+            self.assertIsNotNone(info, f"Missing symbolic icon {icon_name}")
+            pixbuf, was_symbolic = info.load_symbolic(tint, None, None, None)
+            self.assertTrue(was_symbolic, f"{icon_name} must load as symbolic")
+            pixels = pixbuf.get_pixels()
+            channels = pixbuf.get_n_channels()
+            tinted = any(pixels[i + 3] > 180 and abs(pixels[i] - 233) <= 4
+                         and abs(pixels[i + 1] - 84) <= 4 and abs(pixels[i + 2] - 32) <= 4
+                         for i in range(0, len(pixels), channels))
+            self.assertTrue(tinted, f"{icon_name} must recolor to theme foreground")
 
 
 if __name__ == "__main__":

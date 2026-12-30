@@ -1,6 +1,6 @@
 {
   "gnome-black-on-light-yellow": {
-    "name": "浅黄背景黑字",
+    "name": "浅黄黑字",
     "foreground": "#000000",
     "background": "#ffffdd",
     "cursor": "#000000",
@@ -69,7 +69,8 @@
       "#c061cb",
       "#33c7de",
       "#ffffff"
-    ]
+    ],
+    "accent": "#2a7bde"
   },
   "gnome-white-on-black": {
     "name": "黑底白字",
@@ -93,7 +94,8 @@
       "#c061cb",
       "#33c7de",
       "#ffffff"
-    ]
+    ],
+    "accent": "#2a7bde"
   },
   "gnome-green-on-black": {
     "name": "黑底绿字",
@@ -120,7 +122,7 @@
     ]
   },
   "ubuntu-default": {
-    "name": "Ubuntu 默认（李子色）",
+    "name": "Ubuntu",
     "foreground": "#ffffff",
     "background": "#300a24",
     "cursor": "#ffffff",
@@ -343,5 +345,55 @@
       "#80c0e0",
       "#d0d0d0"
     ]
+  },
+  "claude-light": {
+    "name": "Claude Light",
+    "foreground": "#141413",
+    "background": "#faf9f5",
+    "cursor": "#d97757",
+    "palette": [
+      "#faf9f5",
+      "#b53333",
+      "#526b32",
+      "#89550e",
+      "#28618a",
+      "#795491",
+      "#246a64",
+      "#141413",
+      "#6b6962",
+      "#b53333",
+      "#526b32",
+      "#89550e",
+      "#28618a",
+      "#795491",
+      "#246a64",
+      "#141413"
+    ],
+    "accent": "#a64323"
+  },
+  "claude-dark": {
+    "name": "Claude Dark",
+    "foreground": "#faf9f5",
+    "background": "#262624",
+    "cursor": "#d97757",
+    "palette": [
+      "#262624",
+      "#f28b82",
+      "#bcd1a2",
+      "#efc27e",
+      "#8fc0e6",
+      "#d4b6e6",
+      "#8bcec4",
+      "#faf9f5",
+      "#b0aea5",
+      "#f28b82",
+      "#bcd1a2",
+      "#efc27e",
+      "#8fc0e6",
+      "#d4b6e6",
+      "#8bcec4",
+      "#faf9f5"
+    ],
+    "accent": "#ee9771"
   }
 }

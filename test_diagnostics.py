@@ -24,7 +24,7 @@ import threading
 import diagnostics
 
 path = diagnostics.setup_logging()
-assert path == Path(os.environ['XDG_STATE_HOME']) / 'zterm/zterm.log'
+assert path == Path(os.environ['XDG_STATE_HOME']) / 'ztermpy/ztermpy.log'
 assert diagnostics.get_log_path() == path
 assert diagnostics.setup_logging() == path
 assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
@@ -59,8 +59,8 @@ handler.doRollover()
 diagnostics.LOGGER.info('after rotation')
 handler.flush()
 assert stat.S_IMODE(path.stat().st_mode) == 0o600
-assert stat.S_IMODE(path.with_name('zterm.log.1').stat().st_mode) == 0o600
-combined = path.read_text() + path.with_name('zterm.log.1').read_text()
+assert stat.S_IMODE(path.with_name('ztermpy.log.1').stat().st_mode) == 0o600
+combined = path.read_text() + path.with_name('ztermpy.log.1').read_text()
 assert 'Unhandled exception: ValueError' in combined
 assert 'Toolkit domain=Gtk' in combined and 'level=16' in combined
 assert 'diagnostic test warning' not in combined

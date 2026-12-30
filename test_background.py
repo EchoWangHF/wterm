@@ -181,6 +181,31 @@ class BackgroundTests(unittest.TestCase):
         renderer.deliver(renderer.generation, (1, 1, b"\xff" * 4), "")
         self.assertIsNone(renderer.pixbuf)
 
+    def test_image_controls_sensitivity_and_scoped_background_reset(self):
+        dialog = AppearanceDialog(self.window)
+        try:
+            for widget in (dialog.clear_image_button, dialog.effects["background_image_opacity"],
+                           dialog.effects["background_blur"], dialog.background_on_terminal):
+                self.assertFalse(widget.get_sensitive())
+            dialog.theme.set_active_id("claude-dark")
+            dialog.set_background_image(str(self.path))
+            pump_until(lambda: not self.window.background_renderer.loading)
+            for widget in (dialog.clear_image_button, dialog.effects["background_image_opacity"],
+                           dialog.effects["background_blur"], dialog.background_on_terminal):
+                self.assertTrue(widget.get_sensitive())
+            dialog.effects["background_opacity"].set_value(75)
+            dialog.effects["background_blur"].set_value(8)
+            dialog.background_on_terminal.set_active(True)
+            dialog.reset_background_button.clicked()
+            values = dialog.values()
+            self.assertEqual(values["theme"], "claude-dark")
+            for key, default in BACKGROUND_DEFAULTS.items():
+                self.assertEqual(values[key], default)
+            self.assertFalse(dialog.clear_image_button.get_sensitive())
+            self.assertFalse(dialog.effects["background_blur"].get_sensitive())
+        finally:
+            dialog.destroy()
+
 
 if __name__ == "__main__":
     unittest.main()

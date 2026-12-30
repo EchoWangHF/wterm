@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """zTerm — a GTK/VTE terminal with per-server session tabs."""
 
+import math
 import logging
 import os
 from pathlib import Path
@@ -11,6 +12,7 @@ import threading
 import time
 import uuid
 
+import cairo
 import gi
 
 gi.require_version("Gtk", "3.0")
@@ -18,10 +20,11 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("Vte", "2.91")
 # Keep GTK's native display backend: forcing XWayland for window placement
 # makes text blurry when the compositor scales a low-resolution X11 surface.
-from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, Vte
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk, Pango, Vte
 
 from model import (AliasStore, AppearanceStore, THEMES, INTERFACE_THEMES,
-                   bash_ssh_aliases, default_appearance, interface_colors, ssh_command,
+                   bash_ssh_aliases, blend_colors, contrast_ratio, default_appearance,
+                   interface_colors, is_dark_color, ssh_command,
                    server_ssh_command, validate_server, legacy_server_profile, terminal_palette)
 from model import BACKGROUND_DEFAULTS
 from preferences import PreferencesStore, PreferencesDialog, default_preferences, shortcut_key
@@ -33,11 +36,31 @@ from quota import fetch as fetch_quota, display as display_quota
 
 LOG = logging.getLogger("zterm.app")
 APP_VERSION = Path(__file__).with_name("VERSION").read_text(encoding="utf-8").strip()
+ICONS_DIR = Path(__file__).with_name("icons")
 SIDEBAR_RAIL_WIDTH = 0
+_ICONS_REGISTERED = False
 
 
-def button(label, callback, tooltip=None):
-    widget = Gtk.Button(label=label)
+def register_icons():
+    global _ICONS_REGISTERED
+    if _ICONS_REGISTERED:
+        return
+    theme = Gtk.IconTheme.get_default()
+    if theme is not None and ICONS_DIR.is_dir():
+        theme.prepend_search_path(str(ICONS_DIR))
+        _ICONS_REGISTERED = True
+
+
+def symbolic_icon(name, size=Gtk.IconSize.BUTTON):
+    register_icons()
+    return Gtk.Image.new_from_icon_name(name, size)
+
+
+def button(label, callback, tooltip=None, icon_name=None):
+    widget = Gtk.Button(label=label) if label else Gtk.Button()
+    if icon_name:
+        widget.set_image(symbolic_icon(icon_name))
+        widget.set_always_show_image(True)
     widget.connect("clicked", callback)
     if tooltip:
         widget.set_tooltip_text(tooltip)
@@ -96,16 +119,16 @@ class InterfaceStyle:
             @scope { background-color: @background; color: @foreground; }
             @scope headerbar, @scope .workspace-sidebar, @scope .workspace-status,
             @scope .workspace-tabs, @scope menu, menu@scope {
-                background: @surface; color: @foreground; border-color: @border;
+                background: @surface; color: @foreground; border-color: @border_subtle;
                 box-shadow: none;
             }
             @scope label { color: inherit; text-shadow: none; }
             @scope list, @scope viewport, @scope notebook, @scope stack {
                 background-color: @background; color: @foreground;
             }
-            @scope notebook { border-color: @border; }
+            @scope notebook { border-color: @border_subtle; }
             @scope notebook > header {
-                background: @surface; color: @foreground; border-color: @border;
+                background: @surface; color: @foreground; border-color: @border_subtle;
             }
             @scope notebook > header tab { color: @foreground; }
             @scope notebook > header tab:checked { background: @selection; }
@@ -116,10 +139,10 @@ class InterfaceStyle:
                 background-color: @selection; color: @foreground;
             }
             @scope progressbar text { color: @foreground; }
-            @scope progressbar trough { background: @surface; min-height: 6px; }
-            @scope progressbar progress { background: @accent; min-height: 6px; }
+            @scope progressbar trough { background: @crust; min-height: 6px; border-radius: 3px; }
+            @scope progressbar progress { background: @accent; min-height: 6px; border-radius: 3px; }
             @scope button, @scope entry {
-                background: @surface; color: @foreground; border-color: @border;
+                background: @elevated; color: @foreground; border-color: @border;
                 box-shadow: none; text-shadow: none;
             }
             @scope button.flat { background: transparent; border-color: transparent; }
@@ -130,13 +153,91 @@ class InterfaceStyle:
             @scope entry selection {
                 background: @selection; color: @foreground;
             }
+            @scope button.suggested-action {
+                background: @accent; color: @accent_fg; border-color: @accent;
+            }
+            @scope button.suggested-action:hover {
+                background: @accent; color: @accent_fg; opacity: 0.9;
+            }
+            @scope button.suggested-action:disabled {
+                background: @surface; color: alpha(@foreground, 0.45); border-color: @border_subtle;
+            }
             @scope button:disabled { color: alpha(@foreground, 0.45); }
             @scope entry:focus { border-color: @accent; }
-            @scope separator, @scope paned > separator { background: @border; }
-            @scope scrollbar { background: @surface; }
-            @scope scrollbar slider { background: @border; border-color: @border; }
+            @scope combobox button {
+                background: @elevated; color: @foreground; border-color: @border;
+            }
+            @scope combobox window, @scope popover {
+                background: @elevated; color: @foreground; border-color: @border;
+            }
+            @scope scale trough {
+                background: @crust; border: 1px solid @border; min-height: 6px; border-radius: 3px;
+            }
+            @scope scale highlight {
+                background: @accent; border-color: @accent; min-height: 6px; border-radius: 3px;
+            }
+            @scope scale slider {
+                background: @foreground; border: 1px solid @border; border-radius: 999px;
+                min-width: 14px; min-height: 14px; margin: -5px 0; box-shadow: none;
+            }
+            @scope scale slider:hover { background: @accent; border-color: @accent; }
+            @scope scale:disabled trough, @scope scale:disabled highlight {
+                background: alpha(@border, 0.4); border-color: alpha(@border, 0.4);
+            }
+            @scope scale:disabled slider { background: alpha(@foreground, 0.35); }
+            @scope checkbutton check {
+                background: @elevated; border: 1px solid @border; border-radius: 3px;
+                color: @accent_fg; box-shadow: none;
+            }
+            @scope checkbutton check:checked {
+                background: @accent; border-color: @accent; color: @accent_fg;
+            }
+            @scope checkbutton:disabled { color: alpha(@foreground, 0.45); }
+            @scope checkbutton:disabled check {
+                background: alpha(@surface, 0.5); border-color: alpha(@border_subtle, 0.5);
+            }
+            @scope .settings-nav {
+                background: @surface; border-right: 1px solid @border_subtle;
+            }
+            @scope .settings-nav row {
+                padding: 8px 12px; border-radius: 6px; margin: 2px 6px;
+                background: transparent;
+            }
+            @scope .settings-nav row:hover { background: @hover; }
+            @scope .settings-nav row:selected {
+                background: @selection; color: @foreground;
+                box-shadow: inset 3px 0 @accent;
+            }
+            @scope .dim-label { color: @subtext; }
+            @scope .warning-label { color: @accent; font-weight: 600; }
+            @scope .theme-picker-frame {
+                background: @crust; border: 1px solid @border_subtle; border-radius: 6px;
+            }
+            @scope .preview-frame {
+                background: @crust; border: 1px solid @border; border-radius: 6px;
+            }
+            @scope .theme-picker-list { background: @crust; }
+            @scope .theme-picker-list row { padding: 4px 8px; border-radius: 4px; }
+            @scope .theme-picker-list row:selected {
+                background: @selection; color: @foreground;
+                box-shadow: inset 3px 0 @accent;
+            }
+            @scope .settings-row {
+                background: @elevated; border-color: @border_subtle; border-radius: 8px;
+            }
+            @scope .settings-row:hover {
+                background: @hover; border-color: @border;
+            }
+            @scope .settings-row-icon {
+                background: @surface; border: 1px solid @border_subtle; border-radius: 6px;
+                padding: 6px;
+            }
+            @scope .settings-row-sub { color: @subtext; font-size: 90%; }
+            @scope separator, @scope paned > separator { background: @border_subtle; }
+            @scope scrollbar { background: @crust; }
+            @scope scrollbar slider { background: @border; border-color: @border; border-radius: 4px; }
             @scope scrollbar slider:hover { background: @accent; }
-            @scope .session-tab { background: @surface; border-color: @border; }
+            @scope .session-tab { background: @elevated; border-color: @border_subtle; }
             @scope .session-tab.active {
                 background: @selection; border-bottom-color: @accent;
                 box-shadow: inset 0 -2px @accent;
@@ -148,7 +249,7 @@ class InterfaceStyle:
         """
         if colors is None:
             css = ""
-        for key, color in (colors or {}).items():
+        for key, color in sorted((colors or {}).items(), key=lambda item: -len(item[0])):
             css = css.replace("@" + key, color)
         if effects:
             surface = colors["surface"] if colors else "@theme_bg_color"
@@ -171,6 +272,257 @@ class InterfaceStyle:
         self.provider.load_from_data(css.replace("@scope", "." + self.css_class).encode())
 
 
+def _rounded_rect(cr, x, y, width, height, radius):
+    radius = min(radius, width / 2, height / 2)
+    cr.new_sub_path()
+    cr.arc(x + width - radius, y + radius, radius, -math.pi / 2, 0)
+    cr.arc(x + width - radius, y + height - radius, radius, 0, math.pi / 2)
+    cr.arc(x + radius, y + height - radius, radius, math.pi / 2, math.pi)
+    cr.arc(x + radius, y + radius, radius, math.pi, 3 * math.pi / 2)
+    cr.close_path()
+
+
+class ThemeSwatch(Gtk.DrawingArea):
+    """Mini color-card preview showing background, foreground, and key palette accents."""
+
+    def __init__(self, theme):
+        super().__init__()
+        self.theme = theme
+        self.set_size_request(62, 24)
+        self.connect("draw", self.on_draw)
+
+    def on_draw(self, _, cr):
+        width, height = self.get_allocated_width(), self.get_allocated_height()
+        bg = rgba(self.theme["background"])
+        fg = rgba(self.theme["foreground"])
+        border = rgba(blend_colors(self.theme["background"], self.theme["foreground"], 0.28))
+        _rounded_rect(cr, 0.5, 0.5, width - 1, height - 1, 5)
+        Gdk.cairo_set_source_rgba(cr, bg)
+        cr.fill_preserve()
+        Gdk.cairo_set_source_rgba(cr, border)
+        cr.set_line_width(1)
+        cr.stroke()
+        cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        cr.set_font_size(10.5)
+        Gdk.cairo_set_source_rgba(cr, fg)
+        extents = cr.text_extents("Aa")
+        cr.move_to(6, (height + extents.height) / 2)
+        cr.show_text("Aa")
+        palette = self.theme["palette"]
+        dots = (palette[1], palette[2], self.theme.get("accent", palette[4]), palette[3])
+        start_x = width - 8 - (len(dots) - 1) * 7.5
+        for index, color in enumerate(dots):
+            cr.arc(start_x + index * 7.5, height / 2, 2.7, 0, 2 * math.pi)
+            Gdk.cairo_set_source_rgba(cr, rgba(color))
+            cr.fill()
+        return False
+
+
+class InterfaceSwatch(Gtk.DrawingArea):
+    """Compact live color indicator for the active interface theme."""
+
+    def __init__(self):
+        super().__init__()
+        self.colors = None
+        self.set_size_request(34, 24)
+        self.connect("draw", self.on_draw)
+
+    def update(self, settings):
+        self.colors = interface_colors(settings)
+        self.queue_draw()
+
+    def on_draw(self, _, cr):
+        width, height = self.get_allocated_width(), self.get_allocated_height()
+        if self.colors is None:
+            ctx = self.get_style_context()
+            found_bg, bg = ctx.lookup_color("theme_bg_color")
+            found_fg, fg = ctx.lookup_color("theme_fg_color")
+            bg = bg if found_bg else rgba("#dddddd")
+            fg = fg if found_fg else rgba("#333333")
+            accent = fg
+            border = rgba("#888888")
+        else:
+            bg = rgba(self.colors["surface"])
+            accent = rgba(self.colors["accent"])
+            border = rgba(self.colors["border"])
+        _rounded_rect(cr, 0.5, 0.5, width - 1, height - 1, 5)
+        Gdk.cairo_set_source_rgba(cr, bg)
+        cr.fill_preserve()
+        Gdk.cairo_set_source_rgba(cr, border)
+        cr.set_line_width(1)
+        cr.stroke()
+        cr.arc(width / 2, height / 2, 5, 0, 2 * math.pi)
+        Gdk.cairo_set_source_rgba(cr, accent)
+        cr.fill()
+        return False
+
+
+class ThemePicker(Gtk.Box):
+    """Searchable, light/dark-filterable theme selector with color swatches."""
+
+    __gsignals__ = {"changed": (GObject.SignalFlags.RUN_FIRST, None, ())}
+
+    def __init__(self, themes):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.themes = themes
+        self._active_id = None
+        self._filter_mode = "all"
+        self._selecting = False
+        self._rows = {}
+
+        toolbar = Gtk.Box(spacing=8)
+        self.search = Gtk.SearchEntry(placeholder_text="搜索主题…")
+        self.search.connect("search-changed", lambda *_: self.listbox.invalidate_filter())
+        toolbar.pack_start(self.search, True, True, 0)
+
+        light_count = sum(1 for item in themes.values() if not is_dark_color(item["background"]))
+        dark_count = len(themes) - light_count
+        filters = Gtk.Box()
+        filters.get_style_context().add_class("linked")
+        filters.get_style_context().add_class("theme-filter")
+        self.filter_buttons = {}
+        group = None
+        for mode, label in (("all", f"全部 {len(themes)}"),
+                            ("light", f"浅色 {light_count}"),
+                            ("dark", f"深色 {dark_count}")):
+            btn = Gtk.RadioButton.new_with_label_from_widget(group, label)
+            btn.set_mode(False)
+            if group is None:
+                group = btn
+                btn.set_active(True)
+            btn.connect("toggled", self._on_filter_toggled, mode)
+            filters.pack_start(btn, False, False, 0)
+            self.filter_buttons[mode] = btn
+        toolbar.pack_end(filters, False, False, 0)
+        self.pack_start(toolbar, False, False, 0)
+
+        self.listbox = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+        self.listbox.get_style_context().add_class("theme-picker-list")
+        self.listbox.set_filter_func(self._filter_row)
+        placeholder = Gtk.Label(label="没有匹配的主题", margin=16)
+        placeholder.get_style_context().add_class("dim-label")
+        placeholder.show()
+        self.listbox.set_placeholder(placeholder)
+        for key, theme in themes.items():
+            row = Gtk.ListBoxRow()
+            row.theme_key = key
+            row.theme_name = theme["name"]
+            row.is_dark = is_dark_color(theme["background"])
+            box = Gtk.Box(spacing=10)
+            box.set_margin_start(6)
+            box.set_margin_end(8)
+            box.set_margin_top(3)
+            box.set_margin_bottom(3)
+            box.pack_start(ThemeSwatch(theme), False, False, 0)
+            title = Gtk.Label(label=theme["name"], xalign=0)
+            box.pack_start(title, True, True, 0)
+            badge = Gtk.Label(label="深色" if row.is_dark else "浅色", xalign=1)
+            badge.get_style_context().add_class("dim-label")
+            box.pack_end(badge, False, False, 0)
+            row.add(box)
+            self.listbox.add(row)
+            self._rows[key] = row
+        self.listbox.connect("row-selected", self._on_row_selected)
+
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_min_content_height(185)
+        scroll.set_max_content_height(215)
+        scroll.get_style_context().add_class("theme-picker-frame")
+        scroll.add(self.listbox)
+        self.scroll = scroll
+        self.pack_start(scroll, True, True, 0)
+
+    def _on_filter_toggled(self, button, mode):
+        if button.get_active():
+            self._filter_mode = mode
+            self.listbox.invalidate_filter()
+
+    def _filter_row(self, row):
+        if self._filter_mode == "light" and row.is_dark:
+            return False
+        if self._filter_mode == "dark" and not row.is_dark:
+            return False
+        query = self.search.get_text().strip().lower()
+        if query and query not in row.theme_name.lower() and query not in row.theme_key.lower():
+            return False
+        return True
+
+    def _on_row_selected(self, _, row):
+        if self._selecting or row is None:
+            return
+        if row.theme_key != self._active_id:
+            self._active_id = row.theme_key
+            self.emit("changed")
+
+    def get_active_id(self):
+        return self._active_id
+
+    def get_active_text(self):
+        return self.themes[self._active_id]["name"] if self._active_id in self.themes else None
+
+    def set_active_id(self, key):
+        row = self._rows.get(key)
+        if row is None:
+            return False
+        changed = key != self._active_id
+        self._active_id = key
+        self._selecting = True
+        try:
+            self.listbox.select_row(row)
+        finally:
+            self._selecting = False
+        GLib.idle_add(self._scroll_to_row, row)
+        if changed:
+            self.emit("changed")
+        return True
+
+    def _scroll_to_row(self, row):
+        if not row.get_mapped() or not self.scroll.get_mapped():
+            return False
+        allocation = row.get_allocation()
+        vadj = self.scroll.get_vadjustment()
+        if allocation.height <= 0:
+            return False
+        top, bottom = allocation.y, allocation.y + allocation.height
+        view_top, view_bottom = vadj.get_value(), vadj.get_value() + vadj.get_page_size()
+        if top < view_top:
+            vadj.set_value(top)
+        elif bottom > view_bottom:
+            vadj.set_value(bottom - vadj.get_page_size())
+        return False
+
+
+def _settings_row_button(icon_name, title, subtitle, callback):
+    widget = Gtk.Button()
+    widget.get_style_context().add_class("settings-row")
+    row = Gtk.Box(spacing=12)
+    row.set_margin_start(4)
+    row.set_margin_end(6)
+    row.set_margin_top(4)
+    row.set_margin_bottom(4)
+    icon_box = Gtk.Box()
+    icon_box.set_valign(Gtk.Align.CENTER)
+    icon_box.get_style_context().add_class("settings-row-icon")
+    icon_box.pack_start(symbolic_icon(icon_name, Gtk.IconSize.BUTTON), False, False, 0)
+    labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+    heading = Gtk.Label(xalign=0)
+    heading.set_markup(f"<b>{GLib.markup_escape_text(title)}</b>")
+    sub = Gtk.Label(label=subtitle, xalign=0)
+    sub.get_style_context().add_class("settings-row-sub")
+    sub.set_ellipsize(Pango.EllipsizeMode.END)
+    labels.pack_start(heading, False, False, 0)
+    labels.pack_start(sub, False, False, 0)
+    chevron = symbolic_icon("zterm-chevron-right-symbolic", Gtk.IconSize.MENU)
+    chevron.get_style_context().add_class("dim-label")
+    row.pack_start(icon_box, False, False, 0)
+    row.pack_start(labels, True, True, 0)
+    row.pack_end(chevron, False, False, 0)
+    widget.add(row)
+    widget.connect("clicked", lambda *_: callback())
+    return widget
+
+
 class AppearanceDialog(Gtk.Dialog):
     def __init__(self, window):
         super().__init__(title="偏好设置", modal=False, use_header_bar=False)
@@ -187,48 +539,90 @@ class AppearanceDialog(Gtk.Dialog):
         window.interface_style.attach(self)
         self.connect("destroy", self.on_destroy)
         self.loading = True
-        self.set_default_size(800, 740)
+        self._blur_timer = None
+        self._last_blur_dispatch = 0.0
+        self.set_default_size(840, 740)
         self.set_position(Gtk.WindowPosition.CENTER)
         self.add_buttons("恢复默认", Gtk.ResponseType.REJECT,
                          "取消", Gtk.ResponseType.CANCEL, "保存并应用", Gtk.ResponseType.OK)
         self.set_default_response(Gtk.ResponseType.OK)
+        ok_button = self.get_widget_for_response(Gtk.ResponseType.OK)
+        if ok_button is not None:
+            ok_button.get_style_context().add_class("suggested-action")
+        reset_button = self.get_widget_for_response(Gtk.ResponseType.REJECT)
+        if reset_button is not None and isinstance(self.get_action_area(), Gtk.ButtonBox):
+            self.get_action_area().set_child_secondary(reset_button, True)
         content = self.get_content_area()
-        content.set_border_width(16)
-        content.set_spacing(12)
-        grid = Gtk.Grid(column_spacing=16, row_spacing=12)
+        content.set_border_width(14)
+        content.set_spacing(10)
+
+        # Text page
         self.font = Gtk.FontButton(title="选择终端字体和字号", show_size=True, show_style=True)
         self.font.set_hexpand(True)
         self.font.set_preview_text("终端字体预览  AaBb 0123456789  ~/workspace $")
         text_grid = Gtk.Grid(column_spacing=16, row_spacing=12, margin=12)
         text_grid.attach(Gtk.Label(label="字体与字号", xalign=0), 0, 0, 1, 1)
         text_grid.attach(self.font, 1, 0, 1, 1)
-        self.theme = Gtk.ComboBoxText()
-        for key, theme in THEMES.items():
-            self.theme.append(key, theme["name"])
-        grid.attach(Gtk.Label(label="终端配色", xalign=0), 0, 1, 1, 1)
-        grid.attach(self.theme, 1, 1, 1, 1)
+        text_hint = Gtk.Label(label="仅在修改字体后保存时，会将各会话的临时缩放重置为 100%。",
+                              xalign=0, wrap=True)
+        text_hint.get_style_context().add_class("dim-label")
+        text_grid.attach(text_hint, 0, 1, 2, 1)
+
+        # Colors page
+        colors_page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=12)
+        theme_label = Gtk.Label(xalign=0)
+        theme_label.set_markup("<b>终端配色</b>")
+        colors_page.pack_start(theme_label, False, False, 0)
+        self.theme = ThemePicker(THEMES)
+        colors_page.pack_start(self.theme, True, True, 0)
+
+        interface_row = Gtk.Box(spacing=10)
+        interface_row.pack_start(Gtk.Label(label="界面主题", xalign=0), False, False, 0)
         self.interface_theme = Gtk.ComboBoxText()
         for key, name in INTERFACE_THEMES.items():
             self.interface_theme.append(key, name)
-        grid.attach(Gtk.Label(label="界面主题", xalign=0), 0, 2, 1, 1)
-        grid.attach(self.interface_theme, 1, 2, 1, 1)
+        self.interface_swatch = InterfaceSwatch()
+        interface_row.pack_start(self.interface_theme, True, True, 0)
+        interface_row.pack_end(self.interface_swatch, False, False, 0)
+        colors_page.pack_start(interface_row, False, False, 0)
+
+        custom_row = Gtk.Box(spacing=12)
         self.colors = {}
-        for row, (key, label) in enumerate((("foreground", "文字颜色"),
-                                           ("background", "背景颜色"), ("cursor", "光标颜色")), 3):
+        for key, label in (("foreground", "文字颜色"), ("background", "背景颜色"), ("cursor", "光标颜色")):
+            pair = Gtk.Box(spacing=6)
             control = Gtk.ColorButton(title=label, use_alpha=False)
             self.colors[key] = control
-            grid.attach(Gtk.Label(label=label, xalign=0), 0, row, 1, 1)
-            grid.attach(control, 1, row, 1, 1)
+            pair.pack_start(Gtk.Label(label=label, xalign=0), False, False, 0)
+            pair.pack_start(control, False, False, 0)
             control.connect("color-set", self.update_preview)
+            custom_row.pack_start(pair, False, False, 0)
+        self.reset_colors_button = button("还原主题默认色", self.reset_theme_colors,
+                                          "仅恢复当前所选主题的文字、背景和光标颜色")
+        custom_row.pack_end(self.reset_colors_button, False, False, 0)
+        colors_page.pack_start(custom_row, False, False, 0)
+
+        self.contrast_warning = Gtk.Label(xalign=0, wrap=True)
+        self.contrast_warning.get_style_context().add_class("warning-label")
+        self.contrast_warning.set_no_show_all(True)
+        colors_page.pack_start(self.contrast_warning, False, False, 0)
+
+        colors_hint = Gtk.Label(
+            label="界面主题控制标题栏、侧栏、标签和底栏；自定义文字/背景色仅作用于终端内容区。",
+            xalign=0, wrap=True)
+        colors_hint.get_style_context().add_class("dim-label")
+        colors_page.pack_start(colors_hint, False, False, 0)
+
+        # Background page
         self.background_image = ""
         background_grid = Gtk.Grid(column_spacing=16, row_spacing=12, margin=12)
         self.image_button = button("选择图片…", self.choose_background)
         self.image_button.set_hexpand(True)
         self.image_button.get_child().set_ellipsize(Pango.EllipsizeMode.MIDDLE)
         self.image_button.get_child().set_max_width_chars(30)
+        self.clear_image_button = button("清除", lambda *_: self.set_background_image(""))
         image_row = Gtk.Box(spacing=6)
         image_row.pack_start(self.image_button, True, True, 0)
-        image_row.pack_end(button("清除", lambda *_: self.set_background_image("")), False, False, 0)
+        image_row.pack_end(self.clear_image_button, False, False, 0)
         background_grid.attach(Gtk.Label(label="背景图片", xalign=0), 0, 0, 1, 1)
         background_grid.attach(image_row, 1, 0, 1, 1)
         self.effects = {}
@@ -243,51 +637,99 @@ class AppearanceDialog(Gtk.Dialog):
             self.effects[key] = scale
             background_grid.attach(Gtk.Label(label=label, xalign=0), 0, row, 1, 1)
             background_grid.attach(scale, 1, row, 1, 1)
-            scale.connect("value-changed", self.update_preview)
+            if key == "background_blur":
+                scale.connect("value-changed", self.on_blur_changed)
+            else:
+                scale.connect("value-changed", self.update_preview)
         self.background_on_terminal = Gtk.CheckButton(label="背景图片同时应用到终端")
         self.background_on_terminal.connect("toggled", self.update_preview)
-        background_grid.attach(self.background_on_terminal, 1, 4, 1, 1)
+        bg_options_row = Gtk.Box(spacing=12)
+        bg_options_row.pack_start(self.background_on_terminal, False, False, 0)
+        self.reset_background_button = button("重置背景效果", self.reset_background_effects,
+                                              "仅清除背景图片并恢复默认不透明度与模糊度")
+        bg_options_row.pack_end(self.reset_background_button, False, False, 0)
+        background_grid.attach(bg_options_row, 1, 4, 1, 1)
+        bg_hint = Gtk.Label(
+            label="100% 为不透明；毛玻璃仅模糊背景图片，文字保持清晰，不会模糊桌面后方的窗口。",
+            xalign=0, wrap=True)
+        bg_hint.get_style_context().add_class("dim-label")
+        background_grid.attach(bg_hint, 0, 5, 2, 1)
+
+        # General page
         self.settings_stack = Gtk.Stack()
         self.settings_stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
-        general = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=12)
-        general.pack_start(Gtk.Label(label="zTerm · 终端偏好设置", xalign=0), False, False, 0)
-        for label, callback in (("终端滚动", window.show_terminal_settings),
-                                ("快捷键", window.show_shortcuts),
-                                ("订阅额度", window.quota_settings),
-                                ("诊断日志", window.show_diagnostics),
-                                ("关于 zTerm", window.show_about)):
-            general.pack_start(button(label, lambda _, action=callback: action()), False, False, 0)
-        grid.set_margin_start(12)
-        grid.set_margin_end(12)
-        grid.set_margin_top(12)
-        grid.set_margin_bottom(12)
-        for name, title, page in (("general", "常规", general), ("text", "文字", text_grid),
-                                  ("colors", "颜色", grid), ("background", "背景", background_grid)):
+        general = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=12)
+        general_title = Gtk.Label(xalign=0)
+        general_title.set_markup("<b>zTermPy · 终端偏好设置</b>")
+        general_sub = Gtk.Label(label="管理终端滚动缓冲区、快捷键、订阅额度与诊断日志", xalign=0)
+        general_sub.get_style_context().add_class("dim-label")
+        general.pack_start(general_title, False, False, 0)
+        general.pack_start(general_sub, False, False, 0)
+        scrollback = window.preferences.get("scrollback_lines", default_preferences()["scrollback_lines"])
+        for icon_name, title, subtitle, callback in (
+                ("zterm-scroll-symbolic", "终端滚动", f"设置滚动缓冲区行数（当前 {scrollback} 行）", window.show_terminal_settings),
+                ("zterm-keyboard-symbolic", "快捷键", "自定义查找、字体缩放与标签切换快捷键", window.show_shortcuts),
+                ("zterm-gauge-symbolic", "订阅额度", "配置 Codex 订阅额度显示与刷新", window.quota_settings),
+                ("zterm-file-text-symbolic", "诊断日志", "查看日志位置、进程 PID 与调试选项", window.show_diagnostics),
+                ("zterm-info-symbolic", "关于 zTermPy", f"查看当前版本 v{APP_VERSION} 与开源许可", window.show_about)):
+            general.pack_start(_settings_row_button(icon_name, title, subtitle, callback), False, False, 0)
+
+        nav_pages = (
+            ("general", "常规", "zterm-sliders-symbolic", general),
+            ("text", "文字", "zterm-type-symbolic", text_grid),
+            ("colors", "颜色", "zterm-palette-symbolic", colors_page),
+            ("background", "背景", "zterm-image-symbolic", background_grid),
+        )
+        self.settings_sidebar = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+        self.settings_sidebar.get_style_context().add_class("settings-nav")
+        self.settings_sidebar.set_size_request(132, -1)
+        self._nav_rows = {}
+        for name, title, icon_name, page in nav_pages:
             self.settings_stack.add_titled(page, name, title)
-        self.settings_sidebar = Gtk.StackSidebar(stack=self.settings_stack)
+            row = Gtk.ListBoxRow()
+            row.page_name = name
+            item = Gtk.Box(spacing=8)
+            item.pack_start(symbolic_icon(icon_name, Gtk.IconSize.MENU), False, False, 0)
+            item.pack_start(Gtk.Label(label=title, xalign=0), True, True, 0)
+            row.add(item)
+            self.settings_sidebar.add(row)
+            self._nav_rows[name] = row
+        self.settings_sidebar.connect("row-selected", self._on_nav_selected)
+        self.settings_stack.connect("notify::visible-child-name", self._sync_nav_selection)
+        self.settings_sidebar.select_row(self._nav_rows["general"])
         settings_scroll = Gtk.ScrolledWindow()
         settings_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        settings_scroll.set_min_content_height(350)
+        settings_scroll.set_min_content_height(375)
         settings_scroll.add(self.settings_stack)
         settings_body = Gtk.Box(spacing=12)
         settings_body.pack_start(self.settings_sidebar, False, False, 0)
         settings_body.pack_start(settings_scroll, True, True, 0)
         content.pack_start(settings_body, True, True, 0)
-        content.pack_start(Gtk.Label(label="界面主题控制标题栏、侧栏、标签和底栏，可跟随终端或独立选择。\n"
-                                          "图片毛玻璃模糊背景图片，文字保持清晰；不会模糊桌面后方的窗口。\n"
-                                          "100% 为不透明；取消恢复原样，保存后应用到所有会话。",
-                                    xalign=0, wrap=True), False, False, 0)
+
+        # Preview area
+        preview_header = Gtk.Box(spacing=8)
+        preview_title = Gtk.Label(xalign=0)
+        preview_title.set_markup("<b>实时预览</b>")
+        self.preview_summary = Gtk.Label(xalign=1)
+        self.preview_summary.get_style_context().add_class("dim-label")
+        preview_header.pack_start(preview_title, False, False, 0)
+        preview_header.pack_end(self.preview_summary, False, False, 0)
+        content.pack_start(preview_header, False, False, 0)
+
         self.preview = Vte.Terminal()
         self.preview.set_audible_bell(False)
         self.preview.set_size(52, 5)
-        self.preview.set_size_request(-1, 160)
+        self.preview.set_size_request(-1, 155)
         self.preview.set_input_enabled(False)
         self.preview.set_cursor_blink_mode(Vte.CursorBlinkMode.OFF)
-        self.preview.feed("终端预览  AaBb 0123456789\r\n"
-                          "\x1b[32muser@workbench\x1b[0m:~$ ls\r\n"
-                          "\x1b[34mworkspace/\x1b[0m  \x1b[33mnotes.txt\x1b[0m  "
-                          "\x1b[31merror\x1b[0m\r\n$ ".encode())
+        self.preview.feed(("终端预览  AaBb 0123456789   \x1b[90m# comment\x1b[0m\r\n"
+                           "\x1b[32muser@workbench\x1b[0m:~$ ls\r\n"
+                           "\x1b[34mworkspace/\x1b[0m  \x1b[33mnotes.txt\x1b[0m  "
+                           "\x1b[31merror\x1b[0m  \x1b[35mconst\x1b[0m  \x1b[36m@tag\x1b[0m\r\n"
+                           + "".join(f"\x1b[{40 + i}m  " for i in range(8)) + "\x1b[0m "
+                           + "".join(f"\x1b[{100 + i}m  " for i in range(8)) + "\x1b[0m\r\n$ ").encode())
         self.preview_background = BackgroundBox(window.background_renderer, window.appearance, terminal=True)
+        self.preview_background.get_style_context().add_class("preview-frame")
         self.preview_background.pack_start(self.preview, True, True, 0)
         content.pack_start(self.preview_background, False, False, 0)
         self.error = Gtk.Label(xalign=0, wrap=True)
@@ -299,7 +741,68 @@ class AppearanceDialog(Gtk.Dialog):
         self.connect("response", self.respond)
         self.show_all()
 
+    def _on_nav_selected(self, _, row):
+        if row is not None and self.settings_stack.get_visible_child_name() != row.page_name:
+            self.settings_stack.set_visible_child_name(row.page_name)
+
+    def _sync_nav_selection(self, *_):
+        name = self.settings_stack.get_visible_child_name()
+        row = self._nav_rows.get(name)
+        if row is not None and self.settings_sidebar.get_selected_row() is not row:
+            self.settings_sidebar.select_row(row)
+
+    def _cancel_blur_timer(self):
+        if self._blur_timer is not None:
+            GLib.source_remove(self._blur_timer)
+            self._blur_timer = None
+
+    def on_blur_changed(self, *_):
+        if self.loading:
+            return
+        now = time.monotonic()
+        if self._blur_timer is None and now - self._last_blur_dispatch >= 0.12:
+            self._last_blur_dispatch = now
+            self.update_preview()
+            return
+        self._cancel_blur_timer()
+        self._blur_timer = GLib.timeout_add(100, self._flush_blur_preview)
+
+    def _flush_blur_preview(self):
+        self._blur_timer = None
+        self._last_blur_dispatch = time.monotonic()
+        self.update_preview()
+        return False
+
+    def sync_image_controls(self):
+        has_image = bool(self.background_image)
+        self.clear_image_button.set_sensitive(has_image)
+        self.effects["background_image_opacity"].set_sensitive(has_image)
+        self.effects["background_blur"].set_sensitive(has_image)
+        self.background_on_terminal.set_sensitive(has_image)
+
+    def reset_theme_colors(self, *_):
+        theme = THEMES[self.theme.get_active_id()]
+        self.loading = True
+        for key, control in self.colors.items():
+            control.set_rgba(rgba(theme[key]))
+        self.loading = False
+        self.update_preview()
+
+    def reset_background_effects(self, *_):
+        self._cancel_blur_timer()
+        self.loading = True
+        self.background_image = ""
+        self.image_button.set_label("选择图片…")
+        self.image_button.set_tooltip_text("选择 PNG、JPEG 或 WebP 图片")
+        for key, scale in self.effects.items():
+            scale.set_value(BACKGROUND_DEFAULTS[key] * (1 if key == "background_blur" else 100))
+        self.background_on_terminal.set_active(BACKGROUND_DEFAULTS["background_on_terminal"])
+        self.sync_image_controls()
+        self.loading = False
+        self.update_preview()
+
     def on_destroy(self, *_):
+        self._cancel_blur_timer()
         if self.owner.appearance_dialog is self:
             self.owner.appearance_dialog = None
         self.owner.disconnect(self.owner_destroy_handler)
@@ -308,6 +811,7 @@ class AppearanceDialog(Gtk.Dialog):
         self.owner.preview_background(self.owner.appearance)
 
     def set_values(self, settings):
+        self._cancel_blur_timer()
         self.loading = True
         self.font.set_font(settings["font"])
         self.interface_theme.set_active_id(settings.get("interface_theme", "follow-terminal"))
@@ -320,6 +824,7 @@ class AppearanceDialog(Gtk.Dialog):
         for key, scale in self.effects.items():
             scale.set_value(settings.get(key, BACKGROUND_DEFAULTS[key]) * (1 if key == "background_blur" else 100))
         self.background_on_terminal.set_active(settings.get("background_on_terminal", False))
+        self.sync_image_controls()
         self.loading = False
         self.update_preview()
 
@@ -363,15 +868,21 @@ class AppearanceDialog(Gtk.Dialog):
         dialog.show_all()
 
     def set_background_image(self, path):
+        self._cancel_blur_timer()
         self.background_image = path
         self.image_button.set_label(Path(path).name if path else "选择图片…")
         self.image_button.set_tooltip_text(path or "选择 PNG、JPEG 或 WebP 图片")
+        self.sync_image_controls()
         self.update_preview()
 
     def theme_changed(self, *_):
+        if self.loading:
+            return
         theme = THEMES[self.theme.get_active_id()]
+        self.loading = True
         for key, control in self.colors.items():
             control.set_rgba(rgba(theme[key]))
+        self.loading = False
         self.update_preview()
 
     def update_preview(self, *_):
@@ -380,6 +891,16 @@ class AppearanceDialog(Gtk.Dialog):
         settings = self.values()
         apply_appearance(self.preview, settings)
         self.preview_background.update(settings)
+        self.interface_swatch.update(settings)
+        theme_name = THEMES[settings["theme"]]["name"]
+        self.preview_summary.set_text(f"{theme_name} · {settings['font']}")
+        ratio = contrast_ratio(settings["foreground"], settings["background"])
+        if ratio < 4.5:
+            self.contrast_warning.set_text(
+                f"当前文字与背景对比度较低（{ratio:.1f}:1），建议调整颜色以提高可读性。")
+            self.contrast_warning.show()
+        else:
+            self.contrast_warning.hide()
         self.owner.preview_background(settings)
         self.background_status()
 
@@ -392,6 +913,9 @@ class AppearanceDialog(Gtk.Dialog):
         if response == Gtk.ResponseType.REJECT:
             self.set_values(default_appearance())
         elif response == Gtk.ResponseType.OK:
+            if self._blur_timer is not None:
+                self._cancel_blur_timer()
+                self.update_preview()
             if self.owner.background_renderer.loading or self.owner.background_renderer.error:
                 self.background_status()
                 return
@@ -996,13 +1520,13 @@ class SessionNotebook(Gtk.Notebook):
 
 class Window(Gtk.ApplicationWindow):
     def __init__(self, application=None, store=None, command_factory=None, enable_quota=True):
-        super().__init__(application=application, title="zTerm")
+        super().__init__(application=application, title="zTermPy")
         visual = self.get_screen().get_rgba_visual()
         if visual:
             self.set_visual(visual)
         self.set_default_size(1120, 720)
         self.set_position(Gtk.WindowPosition.CENTER)
-        self.set_wmclass("ssh-workbench", "SSH Workbench")
+        self.set_wmclass("ztermpy", "zTermPy")
         self.set_icon_from_file(str(Path(__file__).with_name("workbench.svg")))
         self.store = store or AliasStore()
         self.server_dialog = None
@@ -1044,30 +1568,31 @@ class Window(Gtk.ApplicationWindow):
             self.aliases = []
             self.load_error = str(error)
         self.profiles = dict(self.store.profiles)
-        header = Gtk.HeaderBar(title="zTerm")
+        header = Gtk.HeaderBar(title="zTermPy")
         self.header = header
         header.set_show_close_button(True)
         self.sidebar_toggle = Gtk.ToggleButton(active=True)
-        self.sidebar_toggle.set_image(Gtk.Image.new_from_icon_name("view-sidebar-symbolic", Gtk.IconSize.BUTTON))
+        self.sidebar_toggle.set_image(symbolic_icon("zterm-sidebar-symbolic"))
         self.sidebar_toggle.set_tooltip_text("收起服务器栏")
         self.sidebar_toggle.get_accessible().set_name("展开或收起服务器栏")
         header.pack_start(self.sidebar_toggle)
-        self.add_button = button("+", lambda _: self.new_session(), "新会话 · Ctrl+Shift+T")
+        self.add_button = button("", lambda _: self.new_session(), "新会话 · Ctrl+Shift+T",
+                                 icon_name="zterm-plus-symbolic")
         self.add_button.set_focus_on_click(False)
         self.add_button.get_accessible().set_name("新会话")
         self.add_button.set_sensitive(False)
         header.pack_start(self.add_button)
-        self.settings_button = button("设置", lambda _: self.show_appearance(), "偏好设置")
+        self.settings_button = button("设置", lambda _: self.show_appearance(), "偏好设置",
+                                      icon_name="zterm-settings-symbolic")
         header.pack_end(self.settings_button)
         self.files_toggle = Gtk.ToggleButton()
-        self.files_toggle.set_image(Gtk.Image.new_from_icon_name("folder-symbolic", Gtk.IconSize.BUTTON))
+        self.files_toggle.set_image(symbolic_icon("zterm-folder-symbolic"))
         self.files_toggle.set_always_show_image(True)
         self.files_toggle.get_accessible().set_name("展开或收起文件栏")
         self.files_toggle.set_tooltip_text("展开文件栏（SFTP）")
         header.pack_end(self.files_toggle)
-        self.search_button = button("", lambda _: self.show_terminal_search(), "搜索终端输出 · Ctrl+Shift+F")
-        self.search_button.set_image(Gtk.Image.new_from_icon_name("edit-find-symbolic", Gtk.IconSize.BUTTON))
-        self.search_button.set_always_show_image(True)
+        self.search_button = button("", lambda _: self.show_terminal_search(), "搜索终端输出 · Ctrl+Shift+F",
+                                    icon_name="zterm-search-symbolic")
         self.search_button.get_accessible().set_name("搜索终端输出")
         self.search_button.set_sensitive(False)
         header.pack_end(self.search_button)
@@ -1099,7 +1624,9 @@ class Window(Gtk.ApplicationWindow):
         self.quota_label.set_max_width_chars(55)
         self.quota_label.set_justify(Gtk.Justification.CENTER)
         self.status_bar.set_center_widget(self.quota_label)
-        self.quota_refresh = button("↻", lambda _: self.refresh_quota(force=True), "刷新当前服务器订阅额度")
+        self.quota_refresh = button("", lambda _: self.refresh_quota(force=True), "刷新当前服务器订阅额度",
+                                    icon_name="zterm-refresh-symbolic")
+        self.quota_refresh.get_accessible().set_name("刷新当前服务器订阅额度")
         self.quota_refresh.set_relief(Gtk.ReliefStyle.NONE)
         self.status_bar.pack_end(self.quota_refresh, False, False, 0)
         layout.pack_end(self.status_bar, False, False, 0)
@@ -1344,9 +1871,10 @@ class Window(Gtk.ApplicationWindow):
 
     def show_about(self):
         if self.about_dialog is None:
-            dialog = Gtk.AboutDialog(title="关于 zTerm", program_name="zTerm",
+            dialog = Gtk.AboutDialog(title="关于 zTermPy", program_name="zTermPy",
                                      version=APP_VERSION, logo=self.get_icon(),
-                                     comments="支持本地终端、SSH 与文件传输的终端工具",
+                                     comments="支持本地终端、SSH 与文件传输的终端工具（Python / GTK3 归档版）",
+                                     website="https://github.com/zhou411X/ztermpy",
                                      transient_for=self, modal=False, destroy_with_parent=True)
             self.interface_style.attach(dialog)
             dialog.connect("response", lambda widget, *_: widget.destroy())
@@ -1362,17 +1890,20 @@ class Window(Gtk.ApplicationWindow):
                               "主日志最多保留 4 份，每份约 2 MiB。\n"
                               "不记录密码、终端正文或传输文件内容。\n"
                               "详细日志可在启动前设置 ZTERM_LOG_LEVEL=DEBUG。"
-                              if path else "诊断日志尚未初始化，请从 zterm 启动器重新启动应用。"))
+                              if path else "诊断日志尚未初始化，请从 ztermpy 启动器重新启动应用。"))
 
     def set_appearance(self, settings):
         LOG.info("Appearance applied theme=%s interface=%s", settings["theme"],
                  settings.get("interface_theme", "terminal"))
+        previous_font = self.appearance.get("font")
         self.appearance = settings.copy()
         self.preview_background(settings)
+        font_changed = settings["font"] != previous_font
         for group in self.groups.values():
             for session in group.get_children():
                 apply_appearance(session.terminal, settings)
-                session.terminal.set_font_scale(1.0)
+                if font_changed:
+                    session.terminal.set_font_scale(1.0)
 
     def background_changed(self):
         if self.appearance_dialog:
@@ -1384,9 +1915,9 @@ class Window(Gtk.ApplicationWindow):
                                     for key, default in BACKGROUND_DEFAULTS.items()}
         self.background_layout.update(settings)
         self.background_renderer.request(settings)
-        # Existing terminals preview only the background effects. Font and
-        # syntax colors retain their saved values until the user applies them.
-        terminal_settings = dict(self.appearance, **self.background_settings)
+        # Live-preview terminal colors and background effects together with the
+        # chrome while keeping the saved font so PTY grid dimensions do not jump.
+        terminal_settings = dict(settings, font=self.appearance["font"])
         for group in self.groups.values():
             for session in group.get_children():
                 session.background.update(terminal_settings)
@@ -1620,7 +2151,7 @@ class Window(Gtk.ApplicationWindow):
         return session
 
     def update_server_title(self):
-        title = "zTerm" if self.current is None else self.display_name(self.current)
+        title = "zTermPy" if self.current is None else self.display_name(self.current)
         self.header.set_title(title)
         self.set_title(title)
 
@@ -1735,7 +2266,7 @@ class Window(Gtk.ApplicationWindow):
         count = sum(session.active for session in sessions)
         transfers = len(self.files.manager.active())
         if (count or transfers) and not self.confirm(
-                "关闭 zTerm？", f"还有 {count} 个活动会话、{transfers} 个文件任务。\n"
+                "关闭 zTermPy？", f"还有 {count} 个活动会话、{transfers} 个文件任务。\n"
                 "关闭将终止会话并取消文件任务；选择取消可继续等待。"):
             return True
         self.files.close()
@@ -1797,8 +2328,9 @@ class Window(Gtk.ApplicationWindow):
 
 class Application(Gtk.Application):
     def __init__(self):
-        GLib.set_application_name("zTerm")
-        super().__init__(application_id="local.ssh.Workbench", flags=Gio.ApplicationFlags.FLAGS_NONE)
+        GLib.set_prgname("ztermpy")
+        GLib.set_application_name("zTermPy")
+        super().__init__(application_id="local.ztermpy.App", flags=Gio.ApplicationFlags.FLAGS_NONE)
         self.watchdog = None
         self.heartbeat_timer = None
 

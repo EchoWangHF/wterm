@@ -1,5 +1,13 @@
 # 更新记录
 
+## v0.2.14（2026-12-30 · Python 版最终归档发布）
+
+- 项目、deb 包名、启动命令、进程名与桌面入口统一更名为 `ztermpy`（`zTermPy`），与主力 Rust 版 `zterm` 彻底分离。
+- 重命名主题：`Ubuntu 默认` → `Ubuntu`、`浅黄背景黑字` → `浅黄黑字`。
+- 新增 Claude Light / Dark（参考 `claude.vim`），以及 10 套社区精选主题（Catppuccin Latte/Frappe/Macchiato/Mocha、Dracula、Kanagawa、Nord、One Dark、Rosé Pine / Dawn），合计 42 套主题。
+- 外观设置全面升级：可视化色卡选择器（搜索 + 全部/浅色/深色筛选）、Catppuccin 表面色阶层次、24 个统一 Phosphor Regular `-symbolic.svg` 图标（自动随主题变色）、低对比度提醒、分项重置、无图禁用控件、毛玻璃防抖及保留临时字体缩放。
+- 本版本为 Python / GTK3 版的最终发布，后续主力维护迁至 Rust + GTK4 版 [zhou411X/zterm](https://github.com/zhou411X/zterm)。
+
 ## v0.2.13（2026-11-18）
 
 - 标题栏左侧依次放置服务器展开/收起按钮和新会话“+”；右侧依次为搜索、文件夹、设置。侧栏收起后释放内容区空间。

@@ -1,10 +1,10 @@
-# zterm
+# ztermpy（Python / GTK3 归档版）
 
-[Rust + GTK4 预览版](rust/README.md) 可独立构建和安装，使用单独的 `zterm-rust` 启动命令。原有的 `zterm` 命令和 deb 安装包继续使用 Python 版本。
+> **维护说明**：本仓库为原 Python + GTK3 版本的最终归档版（`v0.2.14`），**即日起停止维护**。主力版本已全面转向 Rust + GTK4 实现，请前往新仓库 **[zhou411X/zterm](https://github.com/zhou411X/zterm)**。
 
-zterm 项目的应用显示名为 **zTerm**，是基于 Python、GTK 3 和 VTE 的独立终端应用，支持本地终端与按服务器分组的 SSH 会话。
+ztermpy 项目的应用显示名为 **zTermPy**，是基于 Python、GTK 3 和 VTE 的独立终端应用，支持本地终端与按服务器分组的 SSH 会话。
 
-[下载 deb 安装包](https://github.com/zhou411X/zterm/releases/latest) · [更新记录](CHANGELOG.md) · [GPL-3.0 许可证](LICENSE)
+[下载 deb 安装包](https://github.com/zhou411X/ztermpy/releases/latest) · [更新记录](CHANGELOG.md) · [GPL-3.0 许可证](LICENSE)
 
 - 添加服务器时填写显示别名、IP、用户名、密码和端口（默认 22）；侧栏和窗口标题显示别名。密码存入系统钥匙环，留空使用密钥登录。
 - 左侧栏按钮或右键服务器 →“编辑服务器”可修改别名、IP、用户名、密码和端口；密码留空保留原密码，也可清除已保存密码。连接信息用于新会话或重新连接，现有连接继续运行。
@@ -22,12 +22,12 @@ zterm 项目的应用显示名为 **zTerm**，是基于 Python、GTK 3 和 VTE �
 - 标题栏左侧依次为服务器展开/收起按钮和“+”，右侧依次为搜索、文件夹、设置；侧栏收起后释放内容区空间。文件栏每次启动默认收起，拖动分隔线调宽，重新展开保留本次窗口宽度。
 - 外观设置支持背景不透明度、背景图片、图片强度及图片毛玻璃；文字保持清晰，可选择是否把图片同时应用到终端。
 - SFTP 文件面板支持浏览、文件/目录上传下载、拖入上传、新建目录、重命名和删除文件/空目录；后台队列支持进度、取消、重试及同名处理。
-- 应用界面主题覆盖标题栏、侧栏、标签、底栏和菜单；可跟随终端配色、独立搭配 30 套明暗配色，或跟随系统外观，支持预览、取消恢复及保存。
+- 应用界面主题覆盖标题栏、侧栏、标签、底栏和菜单；可跟随终端配色、独立搭配 42 套明暗配色，或跟随系统外观，支持预览、取消恢复及保存。
 - Solarized、Gruvbox、PaperColor、Peaksea 的 Light / Dark 配色及 ANSI 16 色调色板。
 - Gruvbox、PaperColor、Peaksea 的普通/亮 ANSI 色采用本地 Vim 主题的主要语法高亮 RGB；具体着色位置仍由命令程序决定。
-- 支持 Monokai、Ayu Light / Dark、AyuMirage、Breadog、ClawBeige Light / Dark、DragonBeige、FaultySchematics、NightOwl Light / Dark、RetroTheme、TokyoNight Light / Dark / Storm 和 VintageLight；终端与界面均可选择。
+- 支持 Monokai、Ayu Light / Dark、AyuMirage、Breadog、Claude Light / Dark、ClawBeige Light / Dark、DragonBeige、FaultySchematics、NightOwl Light / Dark、RetroTheme、TokyoNight Light / Dark / Storm、VintageLight，以及 Catppuccin（Latte / Frappe / Macchiato / Mocha）、Dracula、Kanagawa、Nord、One Dark、Rosé Pine / Dawn；终端与界面均可选择。
 - PaperColor 额外适配截图中默认 Vim 的注释/语句色槽及 256 色索引 81、121；这是调色板近似，不替代 Vim 的语法主题规则。
-- 六套 GNOME Terminal / Ubuntu 配色：浅黄背景黑字、白底黑字、黑底灰字、黑底白字、黑底绿字、Ubuntu 默认；连同上述 Vim 配色共 30 套主题。
+- 六套 GNOME Terminal / Ubuntu 配色：浅黄黑字、白底黑字、黑底灰字、黑底白字、黑底绿字、Ubuntu；连同上述配色共 42 套主题。
 - 圆角羽毛应用图标和独立桌面启动入口；配置在重启后保留，不自动重连服务器。
 
 ## 安装已发布的 deb 包（推荐）
