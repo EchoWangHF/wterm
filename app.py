@@ -1287,7 +1287,7 @@ class Session(Gtk.Box):
         self.status_detail = "正在启动…"
         self.terminal.connect("child-exited", self.exited)
         self.terminal.connect("window-title-changed", self.title_changed)
-        self.terminal.connect("button-press-event", self.pressed)
+        self.terminal.connect("button-press-event", self.context_menu)
         self.terminal.connect("button-release-event", self.released)
         self.terminal.connect("key-press-event", self.block_insert_paste)
         self.show_all()
@@ -1368,10 +1368,8 @@ class Session(Gtk.Box):
         return (event.keyval in (Gdk.KEY_Insert, Gdk.KEY_KP_Insert)
                 and bool(event.state & Gdk.ModifierType.SHIFT_MASK))
 
-    def pressed(self, terminal, event):
-        if event.button == 2:
-            # VTE would paste the primary selection on middle click.
-            return True
+    def context_menu(self, terminal, event):
+        # Leave selection and middle-click PRIMARY paste to VTE.
         if event.button != 3:
             return False
         menu = Gtk.Menu()

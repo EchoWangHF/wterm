@@ -634,7 +634,7 @@ class TerminalTests(unittest.TestCase):
             finally:
                 window.destroy()
 
-    def test_mouse_selection_copies_and_only_menu_pastes(self):
+    def test_mouse_selection_copies_middle_pastes_primary_and_menu_pastes_clipboard(self):
         from app import Window
         from gi.repository import Gdk, Gtk, Vte
 
@@ -666,6 +666,7 @@ class TerminalTests(unittest.TestCase):
                 clipboard.set_text("stale", -1)
                 terminal.feed("SELECTED中\r\n".encode())
                 pump_until(lambda: "SELECTED" in output(terminal))
+
                 def left_click(x=200, y=60):
                     terminal.emit("button-press-event", click(terminal, 1, False, x, y))
                     terminal.emit("button-release-event", click(terminal, 1, True, x, y))
@@ -700,8 +701,18 @@ class TerminalTests(unittest.TestCase):
                 clipboard.set_text("UNREQUESTED", -1)
                 left_click(5, 10)
                 left_click()
-                self.assertTrue(terminal.emit("button-press-event", click(terminal, 2, False)))
+
+                # VTE's middle button pastes PRIMARY, independent of CLIPBOARD.
+                settings = terminal.get_settings()
+                if not settings.get_property("gtk-enable-primary-paste"):
+                    settings.set_property("gtk-enable-primary-paste", True)
+                    self.addCleanup(settings.reset_property, "gtk-enable-primary-paste")
+                primary = terminal.get_clipboard(Gdk.SELECTION_PRIMARY)
+                primary.set_text("MIDDLE_PASTE", -1)
+                terminal.emit("button-press-event", click(terminal, 2, False))
                 terminal.emit("button-release-event", click(terminal, 2, True))
+                pump_until(lambda: "MIDDLE_PASTE" in output(terminal))
+                self.assertEqual(clipboard.wait_for_text(), "UNREQUESTED")
                 menu = open_menu()
                 self.assertNotIn("UNREQUESTED", output(terminal))
                 clipboard.set_text("MENU_PASTE", -1)
@@ -709,6 +720,7 @@ class TerminalTests(unittest.TestCase):
                 menu.popdown()
                 pump_until(lambda: "MENU_PASTE" in output(terminal))
                 self.assertEqual(output(terminal).count("MENU_PASTE"), 1)
+                self.assertEqual(output(terminal).count("MIDDLE_PASTE"), 1)
                 self.assertNotIn("UNREQUESTED", output(terminal))
                 self.assertEqual(output(terminal).count("SELECTED"), 1)
             finally:
