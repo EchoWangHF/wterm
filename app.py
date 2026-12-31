@@ -2292,5 +2292,22 @@ class Application(Gtk.Application):
         window.present()
 
 
+def check_dependencies():
+    """Report a missing cairo binding up front instead of drawing a blank workspace."""
+    try:
+        gi.require_foreign("cairo")
+    except ImportError:
+        LOG.error("python3-gi-cairo is not installed")
+        dialog = Gtk.MessageDialog(message_type=Gtk.MessageType.ERROR, buttons=Gtk.ButtonsType.OK,
+                                   text="wTerm 无法启动：缺少 python3-gi-cairo")
+        dialog.format_secondary_text("请先安装运行依赖后重新启动：\n\nsudo apt install python3-gi-cairo python3-paramiko")
+        dialog.run()
+        dialog.destroy()
+        return False
+    return True
+
+
 if __name__ == "__main__":
+    if not check_dependencies():
+        sys.exit(1)
     sys.exit(Application().run(sys.argv))
