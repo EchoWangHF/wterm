@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import pwd
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -507,7 +508,7 @@ def _settings_row_button(icon_name, title, subtitle, callback):
     labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
     heading = Gtk.Label(xalign=0)
     heading.set_markup(f"<b>{GLib.markup_escape_text(title)}</b>")
-    sub = Gtk.Label(label=subtitle, xalign=0)
+    sub = subtitle if isinstance(subtitle, Gtk.Label) else Gtk.Label(label=subtitle, xalign=0)
     sub.get_style_context().add_class("settings-row-sub")
     sub.set_ellipsize(Pango.EllipsizeMode.END)
     labels.pack_start(heading, False, False, 0)
@@ -664,9 +665,10 @@ class AppearanceDialog(Gtk.Dialog):
         general_sub.get_style_context().add_class("dim-label")
         general.pack_start(general_title, False, False, 0)
         general.pack_start(general_sub, False, False, 0)
-        scrollback = window.preferences.get("scrollback_lines", default_preferences()["scrollback_lines"])
+        self.scrollback_summary = Gtk.Label(xalign=0)
+        self.refresh_scrollback()
         for icon_name, title, subtitle, callback in (
-                ("wterm-scroll-symbolic", "终端滚动", f"设置滚动缓冲区行数（当前 {scrollback} 行）", window.show_terminal_settings),
+                ("wterm-scroll-symbolic", "终端滚动", self.scrollback_summary, window.show_terminal_settings),
                 ("wterm-keyboard-symbolic", "快捷键", "自定义查找、字体缩放与标签切换快捷键", window.show_shortcuts),
                 ("wterm-file-text-symbolic", "诊断日志", "查看日志位置、进程 PID 与调试选项", window.show_diagnostics),
                 ("wterm-info-symbolic", "关于 wTerm", f"查看当前版本 v{APP_VERSION} 与开源许可", window.show_about)):
@@ -739,6 +741,10 @@ class AppearanceDialog(Gtk.Dialog):
         self.connect("response", self.respond)
         self.show_all()
 
+    def refresh_scrollback(self):
+        lines = self.owner.preferences["scrollback_lines"]
+        self.scrollback_summary.set_text(f"设置滚动缓冲区行数（当前 {lines} 行）")
+
     def _on_nav_selected(self, _, row):
         if row is not None and self.settings_stack.get_visible_child_name() != row.page_name:
             self.settings_stack.set_visible_child_name(row.page_name)
@@ -803,6 +809,10 @@ class AppearanceDialog(Gtk.Dialog):
         self._cancel_blur_timer()
         if self.owner.appearance_dialog is self:
             self.owner.appearance_dialog = None
+        # Keep unsaved keyboard/scrollback edits alive if the settings page closes first.
+        preferences = self.owner.preferences_dialog
+        if preferences is not None and preferences.get_transient_for() is self:
+            preferences.set_transient_for(self.owner)
         self.owner.disconnect(self.owner_destroy_handler)
         if getattr(self, "image_dialog", None):
             self.image_dialog.destroy()
@@ -871,7 +881,8 @@ class AppearanceDialog(Gtk.Dialog):
         self.image_button.set_label(Path(path).name if path else "选择图片…")
         self.image_button.set_tooltip_text(path or "选择 PNG、JPEG 或 WebP 图片")
         self.sync_image_controls()
-        self.update_preview()
+        # Explicitly selecting the same path can mean the file was repaired or replaced.
+        self.update_preview(reload_image=True)
 
     def theme_changed(self, *_):
         if self.loading:
@@ -883,7 +894,7 @@ class AppearanceDialog(Gtk.Dialog):
         self.loading = False
         self.update_preview()
 
-    def update_preview(self, *_):
+    def update_preview(self, *_, reload_image=False):
         if self.loading:
             return
         settings = self.values()
@@ -899,7 +910,7 @@ class AppearanceDialog(Gtk.Dialog):
             self.contrast_warning.show()
         else:
             self.contrast_warning.hide()
-        self.owner.preview_background(settings)
+        self.owner.preview_background(settings, reload_image=reload_image)
         self.background_status()
 
     def background_status(self):
@@ -931,6 +942,18 @@ class AppearanceDialog(Gtk.Dialog):
             self.destroy()
         else:
             self.destroy()
+
+
+def resolve_legacy_server(alias, callback):
+    """Share the non-blocking SSH configuration lookup between editing and copying."""
+    def resolve():
+        try:
+            profile = legacy_server_profile(alias)
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+            profile = None
+        GLib.idle_add(callback, profile)
+
+    threading.Thread(target=resolve, daemon=True).start()
 
 
 class ServerDialog(Gtk.Dialog):
@@ -1003,14 +1026,7 @@ class ServerDialog(Gtk.Dialog):
                 self.set_response_sensitive(Gtk.ResponseType.OK, False)
                 self.error_label.set_text("正在读取原 SSH 配置…")
 
-                def resolve():
-                    profile = None
-                    try:
-                        profile = legacy_server_profile(server_id)
-                    except Exception:
-                        pass
-                    GLib.idle_add(self.legacy_loaded, profile)
-                threading.Thread(target=resolve, daemon=True).start()
+                resolve_legacy_server(server_id, self.legacy_loaded)
 
     def fill_profile(self, profile):
         self.name.set_text(profile["name"])
@@ -1032,7 +1048,7 @@ class ServerDialog(Gtk.Dialog):
         self.closed = True
         if self.server_id:
             self.owner.server_editors.pop(self.server_id, None)
-        else:
+        elif self.owner.server_dialog is self:
             self.owner.server_dialog = None
         self.owner.disconnect(self.owner_destroy_handler)
 
@@ -1225,6 +1241,9 @@ class TerminalSearch(Gtk.Box):
 
 
 class Session(Gtk.Box):
+    # Let VTE map the pointer to its own grid, including scrollback and wide glyphs.
+    NONSPACE = Vte.Regex.new_for_match(r"(*UTF)(*UCP)\S+", -1, 0x00000400)
+
     def __init__(self, window, alias, number, argv):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.window, self.alias, self.number, self.argv = window, alias, number, argv
@@ -1278,6 +1297,8 @@ class Session(Gtk.Box):
         self.terminal.connect("button-press-event", self.context_menu)
         self.terminal.connect("button-press-event", self.pressed)
         self.terminal.connect("button-release-event", self.released)
+        self.terminal.connect("focus-out-event", self.cancel_paste)
+        self.terminal.connect("unmap", self.cancel_paste)
         self.show_all()
         self.start()
 
@@ -1336,6 +1357,7 @@ class Session(Gtk.Box):
         self.window.render_status()
 
     def exited(self, terminal, status):
+        self.cancel_paste()
         self.alive = self.pending = False
         self.pid = None
         if self.closed:
@@ -1354,6 +1376,7 @@ class Session(Gtk.Box):
     def context_menu(self, terminal, event):
         if event.button != 3:
             return False
+        self.cancel_paste()
         menu = Gtk.Menu()
         self.window.interface_style.attach(menu)
         for name, action in [("复制", lambda _: terminal.copy_clipboard_format(Vte.Format.TEXT)),
@@ -1367,9 +1390,11 @@ class Session(Gtk.Box):
         return True
 
     def pressed(self, terminal, event):
-        if event.button == 1:
+        self.cancel_paste()
+        if (event.button == 1 and event.type == Gdk.EventType.BUTTON_PRESS
+                and Gtk.get_event_widget(event) is terminal
+                and not terminal.event_check_regex_simple(event, [self.NONSPACE], 0)):
             self.click = (event.x, event.y)
-            self.cancel_paste()
         return False
 
     def released(self, terminal, event):
@@ -1378,7 +1403,9 @@ class Session(Gtk.Box):
             return False
         if terminal.get_has_selection():
             terminal.copy_clipboard_format(Vte.Format.TEXT)
-        elif self.click and all(abs(a - b) <= 4 for a, b in zip((event.x, event.y), self.click)):
+        elif (self.click and Gtk.get_event_widget(event) is terminal
+              and all(abs(a - b) <= 4 for a, b in zip((event.x, event.y), self.click))
+              and not terminal.event_check_regex_simple(event, [self.NONSPACE], 0)):
             # Defer the paste: the release of a double-click's first click must not paste.
             delay = Gtk.Settings.get_default().get_property("gtk-double-click-time")
             self.paste_timer = GLib.timeout_add(delay, self.click_paste)
@@ -1387,11 +1414,13 @@ class Session(Gtk.Box):
 
     def click_paste(self):
         self.paste_timer = None
-        if not self.closed and not self.terminal.get_has_selection():
+        if (not self.closed and self.alive and self.window.current_session() is self
+                and self.terminal.has_focus() and not self.terminal.get_has_selection()):
             self.terminal.paste_clipboard()
         return GLib.SOURCE_REMOVE
 
-    def cancel_paste(self):
+    def cancel_paste(self, *_):
+        self.click = None
         if self.paste_timer is not None:
             GLib.source_remove(self.paste_timer)
             self.paste_timer = None
@@ -1604,29 +1633,32 @@ class Window(Gtk.ApplicationWindow):
         self.header = header
         header.set_show_close_button(True)
         self.sidebar_toggle = Gtk.ToggleButton(active=True)
+        self.sidebar_toggle.set_focus_on_click(False)
         self.sidebar_toggle.set_image(symbolic_icon("wterm-sidebar-symbolic"))
         self.sidebar_toggle.set_tooltip_text("收起服务器栏")
         self.sidebar_toggle.get_accessible().set_name("展开或收起服务器栏")
         header.pack_start(self.sidebar_toggle)
-        self.add_button = button("", lambda _: self.new_session(), "新会话 · Ctrl+Shift+T",
-                                 icon_name="wterm-plus-symbolic")
+        self.add_button = button("", lambda _: self.new_session(), icon_name="wterm-plus-symbolic")
         self.add_button.set_focus_on_click(False)
         self.add_button.get_accessible().set_name("新会话")
         self.add_button.set_sensitive(False)
         header.pack_start(self.add_button)
         self.settings_button = button("设置", lambda _: self.show_appearance(), "偏好设置",
                                       icon_name="wterm-settings-symbolic")
+        self.settings_button.set_focus_on_click(False)
         header.pack_end(self.settings_button)
         self.files_toggle = Gtk.ToggleButton()
+        self.files_toggle.set_focus_on_click(False)
         self.files_toggle.set_image(symbolic_icon("wterm-folder-symbolic"))
         self.files_toggle.set_always_show_image(True)
         self.files_toggle.get_accessible().set_name("展开或收起文件栏")
         self.files_toggle.set_tooltip_text("展开文件栏（SFTP）")
         header.pack_end(self.files_toggle)
-        self.search_button = button("", lambda _: self.show_terminal_search(), "搜索终端输出 · Ctrl+Shift+F",
+        self.search_button = button("", lambda _: self.show_terminal_search(),
                                     icon_name="wterm-search-symbolic")
         self.search_button.get_accessible().set_name("搜索终端输出")
         self.search_button.set_sensitive(False)
+        self.refresh_shortcut_hints()
         header.pack_end(self.search_button)
         self.set_titlebar(header)
         pane = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL)
@@ -1800,12 +1832,24 @@ class Window(Gtk.ApplicationWindow):
     def show_terminal_settings(self, page=0):
         if self.preferences_dialog is None:
             self.preferences_dialog = PreferencesDialog(self)
+        self.preferences_dialog.set_transient_for(self.appearance_dialog or self)
         self.preferences_dialog.notebook.set_current_page(page)
         self.preferences_dialog.present()
         return self.preferences_dialog
 
+    def refresh_shortcut_hints(self):
+        for widget, action in ((self.add_button, "new_session"), (self.search_button, "search")):
+            binding = self.preferences["shortcuts"][action]
+            title = widget.get_accessible().get_name()
+            if binding:
+                title += " · " + Gtk.accelerator_get_label(*Gtk.accelerator_parse(binding))
+            widget.set_tooltip_text(title)
+
     def set_preferences(self, settings):
         self.preferences = settings
+        self.refresh_shortcut_hints()
+        if self.appearance_dialog is not None:
+            self.appearance_dialog.refresh_scrollback()
         for group in self.groups.values():
             for session in group.get_children():
                 session.terminal.set_scrollback_lines(settings["scrollback_lines"])
@@ -1814,9 +1858,10 @@ class Window(Gtk.ApplicationWindow):
         if self.about_dialog is None:
             dialog = Gtk.AboutDialog(title="关于 wTerm", program_name="wTerm",
                                      version=APP_VERSION, logo=self.get_icon(),
-                                     comments="支持本地终端、SSH 与文件传输的终端工具（Python / GTK3 归档版）",
+                                     comments="支持本地终端、分组 SSH 会话和 SFTP 文件传输（Python / GTK3）",
                                      website="https://github.com/EchoWangHF/wterm",
-                                     transient_for=self, modal=False, destroy_with_parent=True)
+                                     transient_for=self.appearance_dialog or self,
+                                     modal=False, destroy_with_parent=True)
             self.interface_style.attach(dialog)
             dialog.connect("response", lambda widget, *_: widget.destroy())
             dialog.connect("destroy", lambda *_: setattr(self, "about_dialog", None))
@@ -1831,7 +1876,8 @@ class Window(Gtk.ApplicationWindow):
                               "主日志最多保留 4 份，每份约 2 MiB。\n"
                               "不记录密码、终端正文或传输文件内容。\n"
                               "详细日志可在启动前设置 WTERM_LOG_LEVEL=DEBUG。"
-                              if path else "诊断日志尚未初始化，请从 wterm 启动器重新启动应用。"))
+                              if path else "诊断日志尚未初始化，请从 wterm 启动器重新启动应用。"),
+                  parent=self.appearance_dialog)
 
     def set_appearance(self, settings):
         LOG.info("Appearance applied theme=%s interface=%s", settings["theme"],
@@ -1850,12 +1896,12 @@ class Window(Gtk.ApplicationWindow):
         if self.appearance_dialog:
             self.appearance_dialog.background_status()
 
-    def preview_background(self, settings):
+    def preview_background(self, settings, *, reload_image=False):
         self.interface_style.apply(settings)
         self.background_settings = {key: settings.get(key, default)
                                     for key, default in BACKGROUND_DEFAULTS.items()}
         self.background_layout.update(settings)
-        self.background_renderer.request(settings)
+        self.background_renderer.request(settings, reload_image=reload_image)
         # Live-preview terminal colors and background effects together with the
         # chrome while keeping the saved font so PTY grid dimensions do not jump.
         terminal_settings = dict(settings, font=self.appearance["font"])
@@ -1872,8 +1918,8 @@ class Window(Gtk.ApplicationWindow):
             return server_ssh_command(self.profiles[alias])
         return ssh_command(alias) if alias else [pwd.getpwuid(os.getuid()).pw_shell or "/bin/bash", "-l"]
 
-    def info(self, title, message):
-        dialog = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.INFO,
+    def info(self, title, message, parent=None):
+        dialog = Gtk.MessageDialog(transient_for=parent or self, modal=True, message_type=Gtk.MessageType.INFO,
                                    buttons=Gtk.ButtonsType.OK, text=title)
         dialog.format_secondary_text(message)
         self.interface_style.attach(dialog)
@@ -2107,6 +2153,7 @@ class Window(Gtk.ApplicationWindow):
         profile = self.profiles.get(alias)
         if not self.persist([item for item in self.aliases if item != alias]):
             return
+        self.files.server_removed(alias)
         if profile and profile.get("password_saved"):
             def clear_secret():
                 try:
@@ -2137,19 +2184,39 @@ class Window(Gtk.ApplicationWindow):
 
     def duplicate_alias(self, alias=None):
         alias = alias if alias is not None else self.current
-        profile = self.profiles.get(alias)
-        if not alias or alias not in self.aliases or not profile:
+        if not alias or alias not in self.aliases:
             return
         if self.load_error:
             self.info("配置不可写入", "请先修复现有配置并重新启动，避免覆盖原有数据。\n" + self.load_error)
             return
-        base_name = (profile["name"] + " 副本")[:80]
+        if alias in self.profiles:
+            self.save_duplicate(alias, self.profiles[alias])
+        else:
+            resolve_legacy_server(alias, lambda profile: self.save_duplicate(alias, profile))
+
+    def save_duplicate(self, alias, profile):
+        if self.closed or alias not in self.aliases:
+            return
+        # The legacy entry may have been edited while ssh -G was running.
+        profile = self.profiles.get(alias, profile)
+        original_name = self.display_name(alias)
         existing_names = {self.display_name(item) for item in self.aliases}
-        name = base_name
-        suffix = 2
-        while name in existing_names:
-            name = (f"{profile['name']} 副本 {suffix}")[:80]
-            suffix += 1
+        for index in range(1, len(existing_names) + 2):
+            suffix = " 副本" if index == 1 else f" 副本 {index}"
+            name = original_name[:80 - len(suffix)].rstrip() + suffix
+            if name not in existing_names:
+                break
+        if alias not in self.profiles:
+            # A legacy SSH alias can resolve to a DNS name instead of a numeric IP.
+            try:
+                validate_server(dict(profile or {}, name=name))
+            except ValueError:
+                dialog = ServerDialog(self)
+                dialog.fill_profile(dict(profile or {"host": alias, "username": "", "port": 22},
+                                         name=name))
+                dialog.error_label.set_text("无法自动复制原 SSH 配置，请补全 IP 和登录信息后保存。")
+                dialog.present()
+                return
         new_id = "server-" + uuid.uuid4().hex
         new_profile = dict(profile, name=name, password_saved=False)
         new_profile.pop("credential_id", None)

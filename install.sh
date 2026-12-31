@@ -8,6 +8,7 @@ icon_dir="$data_dir/icons/hicolor"
 install -d "$app_dir" "$data_dir/applications" "$bin_dir" "$icon_dir/scalable/apps"
 install -m 644 "$source_dir/app.py" "$source_dir/model.py" "$source_dir/preferences.py" \
     "$source_dir/file_browser.py" "$source_dir/transfer.py" "$source_dir/diagnostics.py" "$source_dir/background.py" \
+    "$source_dir/README.md" "$source_dir/CHANGELOG.md" \
     "$source_dir/HELP.txt" "$source_dir/THEME_SOURCES.txt" "$source_dir/workbench.svg" \
     "$source_dir/LICENSE" "$source_dir/THIRD_PARTY_NOTICES.txt" "$source_dir/VERSION" "$app_dir/"
 install -m 644 "$source_dir/workbench.svg" "$icon_dir/scalable/apps/local.wterm.App.svg"
@@ -29,11 +30,12 @@ cat > "$data_dir/applications/local.wterm.App.desktop" <<DESKTOP
 Type=Application
 Name=wTerm
 Name[zh_CN]=wTerm
-Comment=SSH servers and per-server terminal sessions (Legacy Python/GTK3)
+Comment=Local terminals, grouped SSH sessions and SFTP transfers
+Comment[zh_CN]=本地终端、分组 SSH 会话和 SFTP 文件传输
 Exec="$bin_dir/wterm"
 Icon=local.wterm.App
 Terminal=false
-Categories=System;TerminalEmulator;Network;
+Categories=System;TerminalEmulator;
 StartupNotify=true
 StartupWMClass=wterm
 DESKTOP

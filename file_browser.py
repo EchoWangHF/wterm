@@ -41,6 +41,7 @@ class FilePanel(Gtk.Box):
         self.endpoint = None
         self.paths = {}
         self.location = ""
+        self.has_listing = False
         self.generation = 0
         self.listing = None
         self.closed = False
@@ -112,6 +113,7 @@ class FilePanel(Gtk.Box):
             self.listing.cancel()
             self.listing = None
         self.endpoint = endpoint
+        self.has_listing = False
         self.location = self.paths.get(endpoint, "") if endpoint else ""
         self.path.set_text(self.location)
         self.rows.clear()
@@ -145,6 +147,8 @@ class FilePanel(Gtk.Box):
             if error:
                 self.status.set_text(error)
                 self.path.set_text(self.location)
+                # A failed navigation leaves the previous directory on screen.
+                self.ready(self.has_listing)
                 return
             self.location, entries = result
             self.paths[endpoint] = self.location
@@ -156,6 +160,7 @@ class FilePanel(Gtk.Box):
                 self.rows.append([icon, name, "—" if stat.S_ISDIR(mode) else size_text(size),
                                   datetime.fromtimestamp(modified).strftime("%m-%d %H:%M"), mode])
             self.status.set_text(f"{len(entries)} 项 · 点“上传”后双击文件即可上传，也可拖入")
+            self.has_listing = True
             self.ready(True)
         self.listing = self.controller.manager.browse(endpoint, path, finished)
 
@@ -183,7 +188,7 @@ class FilePanel(Gtk.Box):
         endpoint, location = self.endpoint, self.location
         return self.controller.present_dialog(
             dialog, dialog.get_filenames, on_accept,
-            identity=(endpoint, location, tuple(selection)),
+            endpoint=endpoint, identity=(location, tuple(selection)),
             description=f"{endpoint.label} · {location}" if endpoint else "")
 
     def upload_files(self):
@@ -224,7 +229,7 @@ class FilePanel(Gtk.Box):
             if endpoint and location:
                 self.controller.submit(endpoint, "mkdir", posixpath.join(location, name))
         return self.controller.ask_name(
-            "新建远端目录", "", accepted, identity=(endpoint, location),
+            "新建远端目录", "", accepted, endpoint=endpoint, identity=location,
             description=f"{endpoint.label} · {location}" if endpoint else "")
 
     def rename(self):
@@ -239,7 +244,7 @@ class FilePanel(Gtk.Box):
                 self.controller.submit(endpoint, "rename", posixpath.join(location, old),
                                        posixpath.join(location, name))
         return self.controller.ask_name(
-            "重命名（不会覆盖已有目标）", old, accepted, identity=(endpoint, location, old),
+            "重命名（不会覆盖已有目标）", old, accepted, endpoint=endpoint, identity=(location, old),
             description=f"{endpoint.label} · {posixpath.join(location, old)}")
 
     def delete(self):
@@ -313,6 +318,8 @@ class FileTransfers:
 
     def show_server(self, alias):
         # File browsing alone must not create a terminal session.
+        if alias not in self.owner.aliases:
+            return
         self.owner.files_toggle.handler_block_by_func(self.toggle)
         try:
             self.owner.files_toggle.set_active(True)
@@ -377,11 +384,25 @@ class FileTransfers:
         return False
 
     def submit(self, endpoint, action, source, target=""):
+        if self.closed or endpoint.server_id not in self.owner.aliases:
+            return
         self.queue.show()
         self.queue.set_expanded(True)
         return self.manager.submit(endpoint, action, source, target)
 
-    def ask_name(self, title, initial, on_accept, *, identity=None, description=""):
+    def server_removed(self, alias):
+        # Keep other servers' non-modal choosers and their original targets intact.
+        for (endpoint, _, _), dialog in list(self.dialogs.items()):
+            if endpoint and endpoint.server_id == alias:
+                dialog.destroy()
+        for endpoint in list(self.panel.paths):
+            if endpoint.server_id == alias:
+                del self.panel.paths[endpoint]
+        for job in self.manager.jobs:
+            if job.endpoint.server_id == alias and job.id in self.task_rows:
+                self.task_rows[job.id][2]["重试"].hide()
+
+    def ask_name(self, title, initial, on_accept, *, endpoint=None, identity=None, description=""):
         dialog = Gtk.Dialog(title=title, use_header_bar=False)
         dialog.add_buttons("取消", Gtk.ResponseType.CANCEL, "确定", Gtk.ResponseType.OK)
         entry = Gtk.Entry(text=initial, activates_default=True)
@@ -396,14 +417,14 @@ class FileTransfers:
                 return
             on_accept(name)
         return self.present_dialog(dialog, entry.get_text, accepted,
-                                   identity=identity, description=description)
+                                   endpoint=endpoint, identity=identity, description=description)
 
-    def present_dialog(self, dialog, read_value, on_accept, *, identity=None, description=""):
+    def present_dialog(self, dialog, read_value, on_accept, *, endpoint=None, identity=None, description=""):
         # No nested Gtk.Dialog.run(): a separate window must never block input
         # to the terminal, even if the chooser is behind it or minimized.
         title = dialog.get_title()
-        key = (title, identity)
-        if self.closed:
+        key = (endpoint, title, identity)
+        if self.closed or (endpoint and endpoint.server_id not in self.owner.aliases):
             dialog.destroy()
             return None
         if key in self.dialogs:
@@ -494,7 +515,8 @@ class FileTransfers:
                                               if update["error"] else ""))
         progress.set_tooltip_text(detail)
         buttons["取消"].set_visible(state in ("queued", "connecting", "running"))
-        buttons["重试"].set_visible(state in ("failed", "cancelled"))
+        buttons["重试"].set_visible(state in ("failed", "cancelled")
+                                  and job.endpoint.server_id in self.owner.aliases)
         for label in ("覆盖", "另存", "跳过"):
             buttons[label].set_visible(state == "conflict")
         active = len(self.manager.active())
@@ -510,6 +532,8 @@ class FileTransfers:
             self.manager.notify(job)
 
     def retry(self, job, overwrite=False, target=None):
+        if self.closed or job.endpoint.server_id not in self.owner.aliases:
+            return
         if overwrite and not self.owner.confirm("覆盖已有文件？",
                                                 "将替换该任务内所有同名文件：\n" + job.target):
             return
@@ -521,7 +545,7 @@ class FileTransfers:
         return self.ask_name(
             "另存为", posixpath.basename(job.target),
             lambda name: self.retry(job, target=posixpath.join(posixpath.dirname(job.target), name)),
-            identity=job.id, description=f"{job.endpoint.label} · {job.target}")
+            endpoint=job.endpoint, identity=job.id, description=f"{job.endpoint.label} · {job.target}")
 
     def skip(self, job):
         job.state = "skipped"

@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from app import AliasStore, Gdk, GLib, Gtk, Vte, Window
-from test_workbench import pump_until
+from test_workbench import capture_widget, pump_until
 from transfer import Endpoint, Job
 
 
@@ -174,6 +174,23 @@ class FileBrowserTests(unittest.TestCase):
             self.assertEqual(self.files.panel.location, "/correct-b")
             self.assertEqual(self.files.panel.endpoint.server_id, "server-b")
 
+    def test_failed_navigation_preserves_previous_listing_only_on_same_server(self):
+        self.listing("server-a")
+        panel = self.files.panel
+        missing = str(self.root / "not-a-directory")
+        panel.load(missing)
+        pump_until(lambda: panel.listing is None)
+        self.assertEqual(panel.path.get_text(), str(self.root / "server-a"))
+        self.assertEqual(panel.rows[0][1], "server-a.txt")
+        self.assertTrue(panel.tree.get_sensitive())
+        self.assertTrue(panel.tools.get_sensitive())
+        panel.set_server(self.endpoints["server-b"])
+        panel.load(missing)
+        pump_until(lambda: panel.listing is None)
+        self.assertFalse(panel.tree.get_sensitive())
+        self.assertFalse(panel.tools.get_sensitive())
+        self.assertEqual(len(panel.rows), 0)
+
     def test_upload_download_actions_queue_and_hidden_panel_keeps_transfer(self):
         self.listing("server-a")
         local = self.root / "本地 file.txt"
@@ -205,9 +222,7 @@ class FileBrowserTests(unittest.TestCase):
         pump_until(lambda: self.window.get_allocated_width() >= 1280)
         while Gtk.events_pending():
             Gtk.main_iteration_do(False)
-        image = Gdk.pixbuf_get_from_window(self.window.get_window(), 0, 0,
-                                          self.window.get_allocated_width(),
-                                          self.window.get_allocated_height())
+        image = capture_widget(self.window)
         image.savev("/tmp/wterm-sftp-preview.png", "png", [], [])
 
     def test_upload_file_activation_accepts_chooser_once(self):
@@ -365,6 +380,37 @@ class FileBrowserTests(unittest.TestCase):
             self.assertEqual(self.window.stack.get_visible_child_name(), "welcome")
         finally:
             menu.destroy()
+
+    def test_remove_server_closes_only_its_dialogs_and_blocks_stale_jobs(self):
+        self.listing("server-a")
+        panel = self.files.panel
+        endpoint = panel.endpoint
+        mkdir, chooser = panel.mkdir(), panel.upload_files()
+        failed = Job(endpoint, "mkdir", str(self.root / "server-a" / "late"), "", state="failed")
+        self.files.manager.jobs.append(failed)
+        self.files.changed(failed.snapshot())
+        retry = self.files.task_rows[failed.id][2]["重试"]
+        self.assertTrue(retry.get_visible())
+        self.listing("server-b")
+        other = panel.mkdir()
+        with patch.object(self.window, "persist", return_value=False):
+            self.window.remove_alias("server-a")
+        self.assertTrue(mkdir.get_visible())
+        self.assertTrue(chooser.get_visible())
+        self.window.remove_alias("server-a")
+        self.assertFalse(mkdir.get_visible())
+        self.assertFalse(chooser.get_visible())
+        self.assertEqual(list(self.files.dialogs.values()), [other])
+        self.assertNotIn(endpoint, panel.paths)
+        self.assertFalse(retry.get_visible())
+        self.files.submit(endpoint, "mkdir", failed.source)
+        self.files.retry(failed)
+        self.assertEqual(self.files.manager.jobs, [failed])
+        entry = next(w for w in other.get_content_area().get_children() if isinstance(w, Gtk.Entry))
+        entry.set_text("kept")
+        other.response(Gtk.ResponseType.OK)
+        self.finished(self.files.manager.jobs[-1])
+        self.assertTrue((self.root / "server-b" / "kept").is_dir())
 
     def test_file_name_dialog_is_independent_and_rejects_path_traversal(self):
         accepted = []

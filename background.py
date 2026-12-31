@@ -51,9 +51,9 @@ class BackgroundRenderer:
         self.changed = None
         self.worker = None
 
-    def request(self, settings):
+    def request(self, settings, *, reload_image=False):
         key = (settings.get("background_image", ""), settings.get("background_blur", 0))
-        if self.closed or key == self.key:
+        if self.closed or (key == self.key and not reload_image):
             return
         self.key = key
         self.generation += 1

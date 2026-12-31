@@ -378,10 +378,15 @@ class TransferManager:
                                               ".wterm-" + uuid.uuid4().hex + ".part")
                     job.partial = temporary
                     with open(source, "rb") as reader, client.open(temporary, "wx") as writer:
-                        writer.set_pipelined(True)
+                        # Wait for each WRITE status. This socket has no Channel.recv_ready()
+                        # and queued errors can go unnoticed when the handle closes.
+                        writer.set_pipelined(False)
                         self.stream(reader, writer, job)
                     if job.done - before != size:
                         raise RuntimeError("传输期间源文件大小发生变化：" + source)
+                    job.check()
+                    if client.stat(temporary).st_size != size:
+                        raise RuntimeError("远端临时文件大小与源文件不一致：" + target)
                     client.chmod(temporary, stat.S_IMODE(mode) & 0o777)
                     job.check()
                     if job.overwrite:

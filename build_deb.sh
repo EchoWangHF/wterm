@@ -41,11 +41,12 @@ cat > "$stage/usr/share/applications/local.wterm.App.desktop" <<'DESKTOP'
 Type=Application
 Name=wTerm
 Name[zh_CN]=wTerm
-Comment=SSH servers and per-server terminal sessions (Legacy Python/GTK3)
+Comment=Local terminals, grouped SSH sessions and SFTP transfers
+Comment[zh_CN]=本地终端、分组 SSH 会话和 SFTP 文件传输
 Exec=/usr/bin/wterm
 Icon=local.wterm.App
 Terminal=false
-Categories=System;TerminalEmulator;Network;
+Categories=System;TerminalEmulator;
 StartupNotify=true
 StartupWMClass=wterm
 DESKTOP
@@ -59,7 +60,7 @@ Maintainer: wangjun <1427014893@qq.com>
 Depends: python3 (>= 3.9), python3-gi, python3-gi-cairo, python3-cairo, python3-pil, python3-paramiko, gir1.2-gtk-3.0, gir1.2-vte-2.91, gir1.2-secret-1, librsvg2-common, openssh-client
 Recommends: gnome-keyring
 Homepage: https://github.com/EchoWangHF/wterm
-Description: wTerm terminal with grouped SSH sessions (Legacy Python/GTK3)
+Description: wTerm terminal with grouped SSH sessions and SFTP transfers
  Independent local and SSH terminal with a collapsible server sidebar,
  per-server session tabs, SFTP file transfers, diagnostic logs,
  configurable fonts, 42 named color themes, unified symbolic icons and image backgrounds.

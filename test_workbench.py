@@ -3,6 +3,7 @@
 import os
 import json
 from pathlib import Path
+import re
 import tempfile
 import time
 import unittest
@@ -24,6 +25,26 @@ def pump_until(predicate, timeout=5):
             return
         time.sleep(0.005)
     raise AssertionError("GTK callback did not complete before timeout")
+
+
+def capture_widget(widget):
+    """Get logical pixels even when the compositor doesn't support window readback."""
+    from app import Gdk, cairo
+
+    if "Wayland" in type(widget.get_display()).__name__ or widget.get_scale_factor() != 1:
+        # A queued pane resize can leave the old width visible before the next frame.
+        clock = widget.get_frame_clock()
+        frame = clock.get_frame_counter()
+        widget.queue_draw()
+        pump_until(lambda: clock.get_frame_counter() > frame)
+        width, height = widget.get_allocated_width(), widget.get_allocated_height()
+        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, width, height)
+        widget.draw(cairo.Context(surface))
+        return Gdk.pixbuf_get_from_surface(surface, 0, 0, width, height)
+    top = widget.get_toplevel()
+    x, y = widget.translate_coordinates(top, 0, 0)
+    return Gdk.pixbuf_get_from_window(top.get_window(), x, y,
+                                      widget.get_allocated_width(), widget.get_allocated_height())
 
 
 class ModelTests(unittest.TestCase):
@@ -185,15 +206,22 @@ class ModelTests(unittest.TestCase):
     def test_bundled_backgrounds_follow_their_new_file_names(self):
         with tempfile.TemporaryDirectory() as directory:
             store = AppearanceStore(Path(directory) / "appearance.json")
-            before = json.dumps({"theme": "ubuntu-default", "font": "Monospace 12", "foreground": "#ffffff",
-                                 "background": "#000000", "cursor": "#ffffff",
-                                 "background_image": "/usr/share/old/backgrounds/zterm-mist-dark.png"})
-            store.path.write_text(before)
-            self.assertEqual(store.load()["background_image"], "/usr/share/old/backgrounds/wterm-mist-dark.png")
-            self.assertEqual(store.path.read_text(), before, "Reading must not rewrite configuration")
-            own = "/home/user/Pictures/zterm-mist-light.png"
-            store.save(dict(store.load(), background_image=own))
-            self.assertEqual(store.load()["background_image"], own, "Only bundled names are remapped")
+            import model
+            bundled = Path(model.__file__).resolve().parent / "backgrounds"
+            for old in ("/usr/share/ztermpy/backgrounds/zterm-mist-dark.png",
+                        "/home/user/.local/share/ztermpy/backgrounds/zterm-mist-light.png",
+                        "/usr/share/ztermpy/backgrounds/wterm-mist-dark.png",
+                        str(bundled / "zterm-mist-light.png")):
+                before = json.dumps(dict(default_appearance(), background_image=old))
+                store.path.write_text(before)
+                image = Path(store.load()["background_image"])
+                self.assertEqual(image, bundled / Path(old).name.replace("zterm-", "wterm-"))
+                self.assertTrue(image.is_file())
+                self.assertEqual(store.path.read_text(), before)
+            for own in ("/home/user/Pictures/zterm-mist-light.png",
+                        "/home/user/Pictures/backgrounds/zterm-mist-light.png"):
+                store.save(dict(default_appearance(), background_image=own))
+                self.assertEqual(store.load()["background_image"], own)
 
     def test_appearance_roundtrip_is_independent_of_servers(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -610,11 +638,17 @@ class TerminalTests(unittest.TestCase):
         from app import Window
         from gi.repository import Gdk, Gtk, Vte
 
-        def click(terminal, button, released, x=10, y=10):
+        def click(terminal, button, released, x=200, y=60):
             event = Gdk.Event.new(Gdk.EventType.BUTTON_RELEASE if released else Gdk.EventType.BUTTON_PRESS)
             event.button = button
             event.x, event.y = float(x), float(y)
-            event.window = terminal.get_window()
+            event.set_device(terminal.get_display().get_default_seat().get_pointer())
+            # VTE uses its own input-only window for event-to-cell mapping.
+            for child in terminal.get_window().get_children():
+                event.window = child
+                if Gtk.get_event_widget(event) is terminal:
+                    break
+            self.assertIs(Gtk.get_event_widget(event), terminal)
             return event
 
         def output(terminal):
@@ -630,9 +664,17 @@ class TerminalTests(unittest.TestCase):
                 terminal = session.terminal
                 clipboard = terminal.get_clipboard(Gdk.SELECTION_CLIPBOARD)
                 clipboard.set_text("stale", -1)
-                terminal.feed(b"SELECTED\r\n")
+                terminal.feed("SELECTED中\r\n".encode())
                 pump_until(lambda: "SELECTED" in output(terminal))
                 menus = lambda: [top for top in Gtk.Window.list_toplevels() if top.get_visible()]
+                # ASCII and both halves of a wide glyph are occupied cells.
+                width, height = terminal.get_char_width(), terminal.get_char_height()
+                y = terminal.get_allocated_height() - terminal.get_row_count() * height + height // 2
+                for col in (0, 4, 8, 9):
+                    x = 1 + (col + 0.5) * width
+                    terminal.emit("button-press-event", click(terminal, 1, False, x, y))
+                    terminal.emit("button-release-event", click(terminal, 1, True, x, y))
+                    self.assertIsNone(session.paste_timer, col)
                 # 单击不复制；左键单击后稍候才粘贴，以便被双击取消。
                 terminal.emit("button-press-event", click(terminal, 1, False))
                 terminal.emit("button-release-event", click(terminal, 1, True))
@@ -652,7 +694,7 @@ class TerminalTests(unittest.TestCase):
                 terminal.select_all()
                 self.assertTrue(terminal.get_has_selection())
                 terminal.emit("button-release-event", click(terminal, 1, True))
-                self.assertEqual(clipboard.wait_for_text().strip(), "SELECTED")
+                self.assertEqual(clipboard.wait_for_text().strip(), "SELECTED中")
                 self.assertIsNone(session.paste_timer)
                 # 右键始终弹出“复制 / 粘贴 / 全选”菜单，不直接粘贴。
                 for selected in (True, False):
@@ -662,10 +704,21 @@ class TerminalTests(unittest.TestCase):
                     self.assertTrue(terminal.emit("button-press-event", click(terminal, 3, False)))
                     pump_until(lambda: len(menus()) > before)
                     self.assertEqual(output(terminal).count("SELECTED"), 1)
+                    Gtk.grab_get_current().popdown()
+                    pump_until(terminal.has_focus)
                 # 空白处左键单击：双击间隔过后粘贴剪贴板内容。
                 terminal.emit("button-press-event", click(terminal, 1, False))
                 terminal.emit("button-release-event", click(terminal, 1, True))
                 pump_until(lambda: output(terminal).count("SELECTED") >= 2)
+                clipboard.set_text("SHOULD_NOT_PASTE", -1)
+                terminal.emit("button-press-event", click(terminal, 1, False))
+                terminal.emit("button-release-event", click(terminal, 1, True))
+                self.assertIsNotNone(session.paste_timer)
+                second = window.new_session()
+                self.assertIsNone(session.paste_timer)
+                pump_until(lambda: second.alive)
+                self.assertNotIn("SHOULD_NOT_PASTE", output(terminal))
+                self.assertNotIn("SHOULD_NOT_PASTE", output(second.terminal))
             finally:
                 window.destroy()
 
@@ -724,6 +777,84 @@ class TerminalTests(unittest.TestCase):
                     self.assertFalse(window.profiles[alias]["password_saved"])
                     self.assertNotIn("credential_id", window.profiles[alias])
                 save.assert_not_called()
+            finally:
+                window.destroy()
+
+    def test_duplicate_long_server_name_reserves_suffix(self):
+        from app import Window
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = AliasStore(Path(directory) / "servers.json")
+            store.save(["original"], {"original": {"name": "甲" * 80, "host": "192.0.2.1",
+                                                     "username": "test", "port": 22}})
+            window = Window(store=store, command_factory=lambda _: ["/bin/cat"])
+            try:
+                for i in range(1, 11):
+                    window.duplicate_alias("original")
+                    suffix = " 副本" if i == 1 else f" 副本 {i}"
+                    self.assertEqual(window.display_name(window.aliases[-1]),
+                                     "甲" * (80 - len(suffix)) + suffix)
+            finally:
+                window.destroy()
+
+    def test_duplicate_legacy_alias_reads_ssh_config_without_changing_original(self):
+        from unittest.mock import patch
+        from app import Window
+
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "ssh_config"
+            config.write_text("Host legacy\n HostName 192.0.2.10\n User example\n Port 2222\n")
+            store = AliasStore(Path(directory) / "servers.json")
+            store.save(["legacy"])
+            window = Window(store=store)
+            try:
+                with patch("model.ssh_command", return_value=["/usr/bin/ssh", "-F", str(config), "legacy"]):
+                    window.duplicate_alias("legacy")
+                    pump_until(lambda: len(window.aliases) == 2)
+                self.assertEqual(store.load(), window.aliases)
+                self.assertNotIn("legacy", store.profiles)
+                self.assertEqual(store.profiles[window.aliases[-1]], {
+                    "name": "legacy 副本", "host": "192.0.2.10", "username": "example",
+                    "port": 2222, "password_saved": False})
+                self.assertFalse(window.groups)
+            finally:
+                window.destroy()
+
+    def test_duplicate_legacy_alias_allows_manual_completion_and_ignores_late_resolution(self):
+        from unittest.mock import patch
+        from app import Window, ServerDialog, Gtk
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = AliasStore(Path(directory) / "servers.json")
+            store.save(["legacy"])
+            window = Window(store=store)
+            try:
+                existing = window.add_dialog()
+                existing.name.set_text("未保存的服务器")
+                profile = dict(host="host.example", username="example", port=2200, name="legacy")
+                with patch("app.legacy_server_profile", return_value=profile):
+                    window.duplicate_alias("legacy")
+                    def copies():
+                        return [w for w in Gtk.Window.list_toplevels()
+                                if isinstance(w, ServerDialog) and w.owner is window and w is not existing]
+                    pump_until(copies)
+                dialog, = copies()
+                self.assertEqual(dialog.name.get_text(), "legacy 副本")
+                self.assertEqual(dialog.host.get_text(), "host.example")
+                self.assertEqual(dialog.port.get_value_as_int(), 2200)
+                self.assertIn("IP", dialog.error_label.get_text())
+                dialog.host.set_text("192.0.2.1")
+                dialog.response(Gtk.ResponseType.OK)
+                pump_until(lambda: dialog.closed)
+                self.assertIs(window.server_dialog, existing)
+                self.assertEqual(existing.name.get_text(), "未保存的服务器")
+                self.assertEqual(len(store.load()), 2)
+                with patch("app.resolve_legacy_server") as resolve:
+                    window.duplicate_alias("legacy")
+                    window.remove_alias("legacy")
+                    resolve.call_args.args[1](dict(profile, host="192.0.2.2"))
+                self.assertEqual(len(store.load()), 1)
+                self.assertFalse(copies())
             finally:
                 window.destroy()
 
@@ -1234,8 +1365,7 @@ class TerminalTests(unittest.TestCase):
                     self.assertLessEqual(row.get_allocated_width() - right, 8)
                     self.assertGreaterEqual(row.get_allocated_width() - right, 0)
                 # Preview uses only synthetic titles and a local test PTY.
-                pixbuf = Gdk.pixbuf_get_from_window(window.get_window(), 0, 0,
-                                                   window.get_allocated_width(), window.get_allocated_height())
+                pixbuf = capture_widget(window)
                 pixbuf.savev("/tmp/wterm-activity-tabs.png", "png", [], [])
                 group.reorder_child(first, 1)
                 self.assertEqual(first.tab_label.get_text(), "[2] [CODEX] " + title)
@@ -1647,10 +1777,7 @@ class TerminalTests(unittest.TestCase):
                             while context.pending():
                                 context.iteration(False)
                             if terminal.get_realized():
-                                x_origin, y_origin = terminal.translate_coordinates(dialog, 0, 0)
-                                pixbuf = Gdk.pixbuf_get_from_window(dialog.get_window(), x_origin, y_origin,
-                                                                  terminal.get_allocated_width(),
-                                                                  terminal.get_allocated_height())
+                                pixbuf = capture_widget(terminal)
                                 pixels = pixbuf.get_pixels()
                                 actual = []
                                 for i in range(18):
@@ -1709,10 +1836,7 @@ class TerminalTests(unittest.TestCase):
                         def rendered():
                             if not terminal.get_realized():
                                 return False
-                            x, y = terminal.translate_coordinates(dialog, 0, 0)
-                            image = Gdk.pixbuf_get_from_window(
-                                dialog.get_window(), x, y, terminal.get_allocated_width(),
-                                terminal.get_allocated_height())
+                            image = capture_widget(terminal)
                             data = image.get_pixels()
                             actual.clear()
                             for i in range(len(rgb)):
@@ -1804,8 +1928,7 @@ class TerminalTests(unittest.TestCase):
                 time.sleep(0.1)
                 while context.pending():
                     context.iteration(False)
-                pixbuf = Gdk.pixbuf_get_from_window(dialog.get_window(), 0, 0,
-                                                   dialog.get_allocated_width(), dialog.get_allocated_height())
+                pixbuf = capture_widget(dialog)
                 pixbuf.savev(str(Path(__file__).parent / "appearance-preview.png"), "png", [], [])
                 dialog.response(Gtk.ResponseType.CANCEL)
                 pids.append(added.pid)
@@ -1997,8 +2120,7 @@ class TerminalTests(unittest.TestCase):
                 time.sleep(0.15)
                 while context.pending():
                     context.iteration(False)
-                pixbuf = Gdk.pixbuf_get_from_window(window.get_window(), 0, 0,
-                                                   window.get_allocated_width(), window.get_allocated_height())
+                pixbuf = capture_widget(window)
                 self.assertFalse(first.tab_label.get_layout().is_ellipsized(),
                                  "A normal server name and session number must be visible")
                 self.assertIs(window.connection_label.get_parent().get_parent(), window.status_bar)
@@ -2116,7 +2238,11 @@ class TerminalTests(unittest.TestCase):
         register_icons()
         theme = Gtk.IconTheme.get_default()
         svgs = sorted((ICONS_DIR / "hicolor/scalable/actions").glob("wterm-*-symbolic.svg"))
-        self.assertGreaterEqual(len(svgs), 24)
+        required = set()
+        for module in ("app.py", "file_browser.py"):
+            required.update(re.findall(r"wterm-[a-z-]+-symbolic", (ICONS_DIR.parent / module).read_text()))
+        self.assertTrue(required)
+        self.assertFalse(required - {svg.stem for svg in svgs})
         tint = Gdk.RGBA()
         tint.parse("#e95420")
         for svg in svgs:

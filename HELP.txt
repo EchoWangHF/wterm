@@ -1,10 +1,10 @@
 wTerm
 
 启动：在应用菜单搜索“wTerm”。
-命令行：~/.local/bin/wterm
+用户级安装的启动命令为 ~/.local/bin/wterm，deb 安装的启动命令为 /usr/bin/wterm。
 从旧版本升级后原有服务器列表和外观配置继续保留，已保存的密码在首次连接时自动迁移。
 
-左侧服务器栏底部只有“添加服务器”，编辑、复制、移除服务器统一放在服务器的右键菜单中；标题栏右上角“设置”直接打开分类偏好设置；“常规”提供终端滚动、快捷键、订阅额度、诊断日志和关于 wTerm。
+左侧服务器栏底部只有“添加服务器”，编辑、复制、移除服务器统一放在服务器的右键菜单中；标题栏右上角“设置”直接打开分类偏好设置；“常规”提供终端滚动、快捷键、诊断日志和关于 wTerm。
 “关于 wTerm”显示当前运行版本，打开期间终端仍可操作；升级后重启应用才能加载新版本。
 点击“添加服务器”填写显示别名、IP 地址、用户名、密码和端口（默认 22）。
 添加窗口可独立移动和缩放，填写期间主终端仍可操作；重复点击会唤回已有窗口。
@@ -18,7 +18,9 @@ IP 支持 IPv4/IPv6；用户名必填；显示别名留空时使用 IP，别名�
 所有 SSH 连接默认带 ServerAliveInterval=60、ServerAliveCountMax=3，每隔约 60 秒发送保活信号，
 避免 NAT 或防火墙静默断开；.bashrc 别名中显式指定的保活参数优先。
 右键左侧服务器 →“编辑服务器”可修改显示别名、IP、用户名、密码和端口。
-“复制服务器”用同一 IP/用户名/端口/已存密码快速新建副本，无需重新输入密码；副本别名自动加“ 副本”后缀。
+“复制服务器”沿用 IP、用户名和端口，副本别名会为“副本”和序号预留空间。
+已保存的密码会复制到独立的钥匙环条目。如果复制密码失败，请编辑副本重新设置密码。
+复制旧版 SSH 别名时自动读取连接信息。若无法取得有效 IP，会打开预填的窗口供你补全后保存。
 编辑窗口独立移动；密码不会回显，留空保留原密码，勾选“清除已保存密码”可改用密钥登录。
 旧 IP/别名条目按原 SSH 配置预填；保存不修改 ~/.bashrc 或 ~/.ssh/config。
 别名立即更新；连接信息用于新会话或重新连接，现有连接和侧栏顺序保持不变。
@@ -37,8 +39,8 @@ VTE 0.76 及以上将字符网格贴底对齐，不足一行的余量留在顶�
 标题栏左侧图标可收起/展开服务器栏；收起后释放内容区空间，现有连接继续运行。
 切换服务器时，之前打开的会话会继续运行。标签可拖动排序。
 会话结束后保留输出，可以点击“重新连接”。
-鼠标在终端中拖选文字后自动复制到剪贴板；在终端空白处左键单击直接粘贴，
-双击选词不会触发粘贴；右键始终弹出“复制 / 粘贴 / 全选”菜单。
+鼠标拖选文字后自动复制到剪贴板。左键单击终端空白处，等待系统双击间隔后粘贴。
+单击文字或双击选词不会粘贴。等待期间切换标签或移开焦点会取消粘贴。右键弹出“复制 / 粘贴 / 全选”菜单。
 底部统一为一栏：左侧显示当前服务器及“在线”状态，离线时显示可点击的“重新连接”；
 本地会话结束时显示“重新打开”。状态随当前标签切换，悬停可查看退出码或启动失败原因。
 右键服务器 IP/别名 →“移除服务器”可移除连接配置及对应钥匙环密码，不修改 SSH 配置。
@@ -55,10 +57,12 @@ SFTP 文件传输：
 点击“上传”后，双击单个本地文件即可上传，也可多选后点击“上传”确认。
 文件选择/命名窗口不会阻塞终端；确认和取消按钮位于窗口底部，同一目标重复打开会唤回已有窗口。
 窗口显示服务器/路径，不同目标或任务分别处理；切换服务器不会改变已打开窗口的传输目标。
+移除服务器时会关闭对应的文件操作窗口，历史任务不能再向该服务器重试。
 “上传目录”选择整个目录，也可把本地文件拖入文件面板。
 多选远端文件/目录后点“下载”，再选本地目标目录。支持新建目录、重命名、删除文件或空目录。
 “文件 · SFTP”面板底部队列显示进度和平均速度，不占终端高度；可取消/重试，同名文件可覆盖、另存或跳过。
 目录任务覆盖前会统一确认，覆盖该任务内全部同名普通文件；文件类型不同不会强行替换。
+上传时逐次确认写入，核对远端临时文件大小后再替换目标。写入失败或大小不符时保留原文件。
 收起面板同时隐藏队列，传输继续；切换服务器或关闭会话不会取消传输，关闭应用会提示取消未完成任务。
 连接使用现有 SSH 配置/密钥/钥匙环；未保存密码时会弹窗询问，不会在终端里输入传输命令。
 未知主机需确认，主机密钥不匹配拒绝连接；远端需启用 SFTP，客户端需 python3-paramiko。
@@ -150,16 +154,16 @@ Alt+1 … 9               按位置切换标签
 Ctrl+PageUp / PageDown   前后切换标签
 Ctrl+加号 / 减号 / 0     放大 / 缩小 / 重置字体
 
-开发验证：
-/usr/bin/python3 -m py_compile app.py model.py preferences.py credentials.py test_workbench.py test_credentials.py
-/usr/bin/python3 test_credentials.py
-GDK_BACKEND=x11 xvfb-run -a /usr/bin/python3 -m unittest test_workbench test_preferences
+开发验证请在源码目录运行以下命令。测试依赖和本机 SSH 测试说明见 README.md。
+/usr/bin/python3 -m py_compile *.py
+GDK_BACKEND=x11 xvfb-run -a /usr/bin/python3 -m unittest discover -v
 
-依赖：python3-gi、gir1.2-gtk-3.0、gir1.2-vte-2.91、gir1.2-secret-1、openssh-client。
+依赖：python3-gi、python3-gi-cairo、python3-cairo、python3-pil、python3-paramiko、
+gir1.2-gtk-3.0、gir1.2-vte-2.91、gir1.2-secret-1、librsvg2-common、openssh-client。
 保存密码需要桌面钥匙环服务，如 gnome-keyring。
 运行方式采用 GNOME VTE spawn_async：
 https://gnome.pages.gitlab.gnome.org/vte/gtk3/method.Terminal.spawn_async.html
 
-卸载：删除 ~/.local/bin/wterm、应用数据目录 wterm/
-和 applications/local.wterm.App.desktop。别名配置可按需保留。
+卸载 deb 版使用 sudo apt remove wterm。卸载用户级安装时，删除 ~/.local/bin/wterm、
+用户数据目录下的 wterm/ 和 applications/local.wterm.App.desktop。别名配置可按需保留。
 专属图标位于 ${XDG_DATA_HOME:-~/.local/share}/icons/hicolor/scalable/apps/local.wterm.App.svg。

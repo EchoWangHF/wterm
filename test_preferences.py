@@ -167,6 +167,69 @@ class TerminalPreferencesTests(unittest.TestCase):
             other.close_window()
             other.destroy()
 
+    def test_saved_preferences_refresh_open_settings_and_shortcut_hints(self):
+        from app import Gtk, Window
+        window = self.window
+        appearance = window.show_appearance()
+        self.assertIn("9999 行", appearance.scrollback_summary.get_text())
+        dialog = window.show_terminal_settings()
+        dialog.scrollback.set_value(2345)
+        dialog.response(Gtk.ResponseType.CANCEL)
+        self.assertIn("9999 行", appearance.scrollback_summary.get_text())
+        dialog = window.show_terminal_settings()
+        dialog.scrollback.set_value(2345)
+        dialog.response(Gtk.ResponseType.OK)
+        self.assertIn("2345 行", appearance.scrollback_summary.get_text())
+        window.set_preferences(window.preferences_store.save(
+            {"scrollback_lines": 2345, "shortcuts": {"new_session": "F9", "search": ""}}))
+        other = Window(store=self.store, command_factory=lambda _: ["/bin/cat"])
+        try:
+            for candidate in (window, other):
+                self.assertEqual(candidate.add_button.get_tooltip_text(), "新会话 · F9")
+                self.assertEqual(candidate.search_button.get_tooltip_text(), "搜索终端输出")
+        finally:
+            other.destroy()
+
+    def test_child_dialogs_return_to_settings_and_preserve_unsaved_edits(self):
+        from app import Gtk, GLib
+        window = self.window
+        settings = window.show_appearance()
+        parents = []
+
+        def dismiss():
+            for dialog in Gtk.Window.list_toplevels():
+                if isinstance(dialog, Gtk.MessageDialog) and dialog.get_visible():
+                    parents.append(dialog.get_transient_for())
+                    dialog.response(Gtk.ResponseType.OK)
+            return False
+
+        GLib.idle_add(dismiss)
+        window.show_diagnostics()
+        self.assertEqual(parents, [settings])
+        window.show_about()
+        self.assertIs(window.about_dialog.get_transient_for(), settings)
+        window.about_dialog.destroy()
+        preferences = window.show_terminal_settings()
+        self.assertIs(preferences.get_transient_for(), settings)
+        preferences.scrollback.set_value(4321)
+        settings.destroy()
+        self.assertIs(window.preferences_dialog, preferences)
+        self.assertIs(preferences.get_transient_for(), window)
+        self.assertEqual(preferences.scrollback.get_value_as_int(), 4321)
+        preferences.response(Gtk.ResponseType.OK)
+        self.assertEqual(self.terminal.get_scrollback_lines(), 4321)
+
+    def test_toolbar_clicks_preserve_terminal_focus(self):
+        self.window.present()
+        self.terminal.grab_focus()
+        pump_until(self.terminal.has_focus)
+        for toggle in (self.window.sidebar_toggle, self.window.files_toggle):
+            self.assertFalse(toggle.get_focus_on_click())
+            for _ in range(2):
+                toggle.clicked()
+                self.assertTrue(self.terminal.has_focus())
+        self.assertFalse(self.window.settings_button.get_focus_on_click())
+
     def test_reducing_scrollback_discards_old_history(self):
         from app import Gtk
         self.feed(self.terminal, "OLD-NEEDLE\r\n" + "filler\r\n" * 150 + "RECENT-READY\r\n")

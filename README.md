@@ -1,250 +1,190 @@
-# wTerm（Python / GTK3 版）
+# wTerm
 
-> 本仓库由 zhou411X 的 Python / GTK3 终端归档版（`v0.2.14`）派生，现以 **wTerm** 的名义继续维护。
-> 当前版本 **v0.2.15**，变更内容见 [更新记录](CHANGELOG.md)。
+wTerm 是一款 Linux 桌面终端，基于 Python、GTK 3 和 VTE。可以在同一窗口中使用本地终端、按服务器管理多个 SSH 会话，并在右侧文件栏通过 SFTP 传输文件。
 
-wTerm 是基于 Python、GTK 3 和 VTE 的独立终端应用，支持本地终端与按服务器分组的 SSH 会话。
+**当前版本 v0.2.16** · [发布说明](CHANGELOG.md) · [下载已发布的安装包](https://github.com/EchoWangHF/wterm/releases) · [使用手册](HELP.txt) · [许可证](LICENSE)
 
-[下载 deb 安装包](https://github.com/EchoWangHF/wterm/releases/latest) · [更新记录](CHANGELOG.md) · [使用说明与快捷键](HELP.txt) · [GPL-3.0 许可证](LICENSE)
+## v0.2.16 主要变化
 
-## v0.2.15 主要变化
+- **SFTP 上传**会等待服务器确认每次写入，核对临时文件大小后再替换目标。修复服务器拒写时仍显示成功、覆盖原文件，以及部分环境下大文件上传中断的问题。
+- **左键单击粘贴**仅在终端空白处生效。单击文字或双击选词不会粘贴，等待期间切换标签或移开焦点会取消粘贴。
+- **复制服务器**支持旧版 SSH 别名。长名称会为“副本”和序号预留空间，连续复制也不会卡住窗口。
+- **文件管理**会在移除服务器时关闭对应的文件窗口，阻止历史任务继续向该服务器提交。
+- **偏好设置**会及时显示修改后的快捷键和滚动行数。旧版内置背景图会自动指向当前安装目录。
 
-- 应用更名为 **wTerm**，启动命令、安装包、桌面入口统一为 `wterm`；已保存的服务器、密码和外观设置自动沿用。
-- 应用图标更换为新 logo，采用透明圆角方形。
-- 侧栏底部的编辑 / 复制 / 移除按钮移入服务器右键菜单。
-- 终端中鼠标拖选即自动复制，空白处左键单击直接粘贴，右键仍弹出复制 / 粘贴 / 全选菜单。
-- 移除 Codex 订阅额度显示。
+如果使用旧版上传时遇到写入异常，请用本地副本核对远端文件。升级无法恢复已被覆盖的内容。完整变更见 [CHANGELOG.md](CHANGELOG.md)。
 
-## 功能一览
+## 安装与升级
 
-### 服务器管理
+需要 Linux 图形桌面和 Python 3.9 或更高版本。当前版本在 Ubuntu 24.04、Python 3.12、GTK 3.24 和 VTE 0.76 上完成回归测试。其他发行版的软件包名可能不同。
 
-- 添加服务器时填写显示别名、IP、用户名、密码和端口（默认 22）；侧栏和窗口标题显示别名。密码存入系统钥匙环，留空使用密钥登录。
-- 右键服务器 →“编辑服务器”可修改别名、IP、用户名、密码和端口；密码留空保留原密码，也可清除已保存密码。连接信息用于新会话或重新连接，现有连接继续运行。
-- 右键“复制服务器”按同一 IP/用户名/端口和已存密码新建副本（密码自动复制，无需重输），副本别名自动加“ 副本”后缀。
-- 右键“移除服务器”删除对应连接配置及钥匙环条目；有活动会话时先确认，有未完成文件任务时禁止移除，其他服务器会话保持运行。
-- 左侧服务器支持拖拽排序，插入位置以指示线显示，顺序自动保存并在重启后保留；本地终端固定在顶部。
-- 每个服务器拥有独立会话标签，切换服务器保留连接；支持重连及关闭确认。
+### 安装 deb 包
 
-### 会话标签与终端操作
-
-- 会话标签显示 `[序号] 活动内容`；识别到 Codex 标题时额外显示 `[CODEX]`。标签宽度固定，长标题末尾省略、悬停显示完整内容；关闭按钮在右侧，“+”位于标题栏左侧的服务器展开/收起按钮旁。
-- 标签编号始终按从左到右的位置更新，拖拽或关闭后连续排列；`Alt+1 … 9` 对应显示编号。
-- 鼠标拖选文字即自动复制；在空白处左键单击直接粘贴；右键始终弹出复制 / 粘贴 / 全选菜单。
-- 标题栏搜索按钮查找当前终端与保留的历史，各标签独立保存搜索文本；支持匹配高亮、忽略大小写、Enter 下一处、Shift+Enter 上一处和 Esc 关闭。默认快捷键 Ctrl+Shift+F，可在设置中修改。
-- 统一底栏左侧显示当前服务器与会话状态，离线后可直接重连。
-
-### 外观
-
-- “设置”直接打开常规、文字、颜色、背景四类偏好设置；字体和配色预览后保存并应用到所有会话。
-- 42 套终端配色：Solarized、Gruvbox、PaperColor、Peaksea 的 Light / Dark；Monokai、Ayu、Breadog、Claude、Catppuccin、Dracula、Kanagawa、Nord、One Dark、Rosé Pine 等；六套 GNOME Terminal / Ubuntu 配色。终端与界面均可选择。
-- 应用界面主题覆盖标题栏、侧栏、标签、底栏和菜单；可跟随终端配色、独立搭配，或跟随系统外观，支持预览、取消恢复及保存。
-- 背景支持不透明度、背景图片、图片强度及毛玻璃；文字保持清晰，可选择是否把图片同时应用到终端。随包附带浅色、深色两张背景图。
-- 圆角应用图标和独立桌面启动入口。
-
-### 文件传输与诊断
-
-- SFTP 文件面板支持浏览、文件/目录上传下载、拖入上传、新建目录、重命名和删除文件/空目录；后台队列支持进度、取消、重试及同名处理。
-- 启动时自动写入私有诊断日志，可在“设置 → 常规 → 诊断日志”查看路径。
-- 配置在重启后保留，不自动重连服务器。
-
-## 安装已发布的 deb 包（推荐）
-
-适用于提供 GTK 3 / VTE 的 Linux 桌面。已在 Ubuntu 24.04、Python 3.12、VTE 0.76 上验证。
-需要图形桌面环境；其他 Debian / Ubuntu 版本尚未逐一验证。
-
-从 [Releases](https://github.com/EchoWangHF/wterm/releases) 下载
-`wterm_<版本>_all.deb`，进入下载目录后安装（以 `0.2.15` 为例）：
+从 [Releases](https://github.com/EchoWangHF/wterm/releases) 下载同一版本的 deb 和 `SHA256SUMS`，放在同一目录。以 v0.2.16 为例，在下载目录中运行以下命令，校验通过后再安装。
 
 ```sh
-sudo apt install ./wterm_0.2.15_all.deb
+sha256sum -c SHA256SUMS
+sudo apt install ./wterm_0.2.16_all.deb
 /usr/bin/wterm
 ```
 
-也支持 `dpkg -i`；如果提示缺少依赖，随后用 apt 补齐：
+apt 会安装运行依赖。若使用 `sudo dpkg -i ./wterm_0.2.16_all.deb` 时提示缺少依赖，可运行 `sudo apt --fix-broken install`。
 
-```sh
-sudo dpkg -i ./wterm_0.2.15_all.deb
-# 仅当上一步报告缺少依赖时执行：
-sudo apt --fix-broken install
-```
+### 从源码运行或安装到当前用户
 
-也可在应用菜单搜索“wTerm”。升级使用同样的安装命令，
-之后重新打开应用；已有窗口不会自动加载新版。Release 同时提供 `SHA256SUMS`，
-与 deb 放在同一目录后可运行 `sha256sum -c SHA256SUMS` 校验下载内容。
-
-## 从源码运行与用户级安装
-
-这是 Python 程序，不需要 C/C++ 编译器、CMake 或 Node.js。先获取源码并安装运行依赖：
+先安装运行依赖并获取源码。已有源码时直接进入该目录即可。
 
 ```sh
 sudo apt update
-sudo apt install git python3 python3-gi python3-gi-cairo python3-cairo python3-pil python3-paramiko gir1.2-gtk-3.0 gir1.2-vte-2.91 gir1.2-secret-1 gnome-keyring librsvg2-common openssh-client
+sudo apt install git python3 python3-gi python3-gi-cairo python3-cairo python3-pil \
+  python3-paramiko gir1.2-gtk-3.0 gir1.2-vte-2.91 gir1.2-secret-1 \
+  gnome-keyring librsvg2-common openssh-client
 git clone https://github.com/EchoWangHF/wterm.git
 cd wterm
-/usr/bin/python3 app.py
 ```
 
-程序要求 Python 3.9+。使用系统 `/usr/bin/python3`，以便找到 apt 安装的 GTK/VTE 绑定。
-wTerm 使用 GTK 默认的显示后端，在 Wayland 桌面上使用原生 Wayland，避免强制 XWayland 在分数缩放下使文字发虚。
-Wayland 下主窗口和外观窗口的位置由桌面决定；X11 下请求初始居中，之后可自由拖动。不修改系统全局设置。
-如需手动使用 XWayland，可用 `GDK_BACKEND=x11 /usr/bin/python3 app.py` 启动，但分数缩放下文字可能变模糊。
-VTE 0.76 及以上将完整字符行贴底显示，不足一行的高度余量留在顶部，减少最大化时终端底部的空白；
-字号、行数和状态栏保持不变。更早的 VTE 沿用其默认对齐方式。
-如需安装到当前用户（这一步无需 sudo）：
+在源码目录运行 `/usr/bin/python3 app.py` 可直接试用。系统 Python 能加载由 apt 安装的 GTK 和 VTE 绑定。若启动时提示缺少 Cairo 绑定，请检查 `python3-gi-cairo` 是否已安装。
+
+要安装到当前用户，运行以下命令，无需 sudo。
 
 ```sh
 sh install.sh
 ~/.local/bin/wterm
 ```
 
-用户级安装文件位于 `${XDG_DATA_HOME:-~/.local/share}/wterm/`，
-设置位于 wTerm 自己的配置目录 `${XDG_CONFIG_HOME:-~/.config}/wterm/`。服务器别名、外观和终端偏好分别保存在
-`servers.json`、`appearance.json` 和 `terminal.json`。左侧服务器栏底部只有“添加服务器”；编辑、复制、移除服务器统一放在服务器的右键菜单中。
-点击“添加服务器”可指定 IPv4/IPv6 地址、用户名和端口，
-显示别名留空时使用 IP；这些连接字段优先于 `~/.ssh/config`。密钥和跳板等其他设置仍由 OpenSSH 管理。
-“添加服务器”使用独立窗口，可单独移动、缩放，填写期间主终端仍可操作；重复点击会唤回已有窗口。
-若 `.bashrc` 的静态 SSH 别名中只有一个登录用户名，表单自动预填该用户，可自行修改。
-已有版本保存的服务器继续保留：按别名或 IP 匹配 `.bashrc` 的直接 SSH 命令，
-优先采用其中明确指定的用户和连接选项；不执行 `.bashrc` 或复杂 shell 命令。
+### 升级和确认版本
 
-填写的密码通过 libsecret 保存在系统钥匙环，配置文件、SSH 参数和环境变量中均不包含密码。
-保存密码需要桌面 Secret Service（如 GNOME Keyring）；钥匙环不可用时会提示保存失败。
-SSH 仍先尝试密钥，再通过 askpass 读取保存的密码；首次连接需要确认服务器主机密钥。
-右键服务器 →“移除服务器”可删除对应连接配置及钥匙环条目，不修改 `.bashrc` 或 `.ssh/config`。
-右键移除作用于所点击的服务器；有活动会话时先确认，有未完成文件任务时禁止移除，其他服务器会话保持运行。
+使用原来的安装方式重复安装。等文件任务完成后，退出所有 wTerm 窗口并重新启动，打开“设置 → 常规 → 关于 wTerm”核对版本。升级到 v0.2.16 沿用原有服务器、外观、快捷键和钥匙环条目。
 
-从旧版本升级：wTerm 首次启动时会把旧配置目录 `${XDG_CONFIG_HOME:-~/.config}/ssh-workbench/` 中的
-`servers.json`、`appearance.json`、`terminal.json` 复制到自己的配置目录（已存在的文件不覆盖），之后两个应用各用各的配置，旧目录原样保留；
-已保存的密码在首次连接时自动迁移到新的钥匙环条目，旧条目随即删除；选择过的内置背景图自动指向新文件名。
-旧版本的启动器和桌面入口不再由本版本维护，可手动删除。
+| 安装方式 | 启动命令 | 默认程序目录 | 说明文档 |
+| --- | --- | --- | --- |
+| deb | `/usr/bin/wterm` | `/usr/share/wterm/` | `/usr/share/doc/wterm/` |
+| 当前用户 | `~/.local/bin/wterm` | `~/.local/share/wterm/` | 同程序目录 |
 
-## 构建 deb 安装包
+两种安装都提供应用菜单入口“wTerm”。如果同时安装，用户级桌面入口通常优先。先退出已有实例，再用表中的完整路径启动所需版本。设置了 `XDG_DATA_HOME` 时，用户级程序和桌面入口使用该目录代替 `~/.local/share`。
 
-在源码目录执行以下命令。打包使用 `dpkg-deb`，构建过程无需 root：
+## 开始使用
 
-```sh
-sudo apt install dpkg
-# Python 语法编译检查；不会生成本机架构专用的可执行程序。
-/usr/bin/python3 -m py_compile app.py model.py preferences.py credentials.py file_browser.py transfer.py diagnostics.py background.py
-sh build_deb.sh
-sudo apt install ./dist/wterm_0.2.15_all.deb
-```
+1. 点击左侧“本地终端”打开 shell。选择“添加服务器”，填写 IPv4 或 IPv6 地址、用户名和端口（默认 22）。显示别名留空时使用 IP 地址。
+2. 点击服务器建立 SSH 会话。标题栏左侧的“+”新建同一服务器的独立连接。切换服务器或收起侧栏时，已有会话继续运行。
+3. 点击标题栏的文件夹按钮展开文件栏。也可以右键服务器选择“浏览服务器文件”，单独打开 SFTP 文件栏。
+4. 在“设置”中修改滚动行数、快捷键、文字、配色和背景。保存后应用到已有及新建会话。
 
-默认版本取自源码中的 `VERSION` 文件，也可通过 `sh build_deb.sh 0.2.15` 显式指定版本。
-“设置 → 常规 → 关于 wTerm”显示当前运行版本；deb 中的显示版本与打包时指定的版本一致。安装包为 `Architecture: all`，
-包含 Python 源码、桌面入口和图标，运行依赖由 apt 安装。
-系统版启动命令为 `/usr/bin/wterm`，程序放在 `/usr/share/wterm/`，
-文档放在 `/usr/share/doc/wterm/`，继续使用原有用户配置。
+### 服务器与登录
 
-如果此前运行过 `install.sh`，用户级启动器和桌面入口仍优先于系统版；
-可先通过 `/usr/bin/wterm` 明确启动 deb 版。安装包不会删除用户级安装。
-卸载系统版使用 `sudo apt remove wterm`，用户配置保留。
-用户级安装可删除 `~/.local/bin/wterm`、上述应用数据目录，
-以及用户数据目录下的 `applications/local.wterm.App.desktop` 和
-`icons/hicolor/scalable/apps/local.wterm.App.svg`；保留配置目录即可保留设置。
+右键菜单对被点击的服务器生效。拖动服务器行可调整顺序，重启后保留。本地终端固定在顶部。
 
-## 会话活动标题
+| 操作 | 行为 |
+| --- | --- |
+| 编辑服务器 | 修改连接信息后，新会话和重连使用新值，已有连接继续运行。密码留空保留原密码，也可勾选“清除已保存密码”。 |
+| 复制服务器 | 复制 IP、用户名和端口。若已保存密码，尝试复制到独立钥匙环条目，失败时会提示。旧版 SSH 别名通过 `ssh -G` 读取连接信息，无法取得有效 IP 时可手动补全。 |
+| 移除服务器 | 删除该服务器的配置和钥匙环条目，关闭相应的文件操作窗口并停用历史任务重试。活动会话需要确认，未完成的文件任务会阻止移除。 |
 
-活动内容采用 shell 或程序上报的终端标题；没有标题时显示启动程序名（如 `bash`、`ssh`）。
-标签编号继续按位置更新，并对应 `Alt+1 … 9`；窗口标题仍显示服务器别名或 IP。
-活动标题识别到独立的 `Codex` 字样时显示 `[CODEX]`（不区分大小写，目录 `/codex` 和文件 `codex.py` 不算）。
-此标记依据标题，不扫描远端进程；程序没有上报标题或 shell 没有恢复标题时，活动信息可能缺失或过时。
-会话结束时移除标记并显示结束状态，重连清空旧活动标题。
+wTerm 使用 OpenSSH，优先尝试密钥登录。新增服务器以表单中的地址、用户和端口为准，密钥、代理和跳板机等选项仍由 OpenSSH 管理。首次连接可能需要确认主机密钥。默认保活间隔为 60 秒，连续 3 次未收到响应后断开连接。
 
-## 背景与毛玻璃
+保存密码需要桌面 Secret Service，例如 GNOME Keyring。密码通过 libsecret 写入系统钥匙环，登录时通过 askpass 读取，不写入配置文件、SSH 参数或环境变量。只有与目标用户和 IP 匹配的密码提示会获得已保存的密码。
 
-“设置 → 背景”中可选 PNG、JPEG、WebP 背景图片，调整图片强度和毛玻璃模糊程度。
-“背景不透明度”范围为 15%–100%，100% 不透明；只影响背景，文字和按钮保持清晰。
-图片在工作区居中裁剪填充；勾选“背景图片同时应用到终端”后才用于终端内容区，
-标题栏使用主题色透明背景。未勾选时终端保持自己的背景色，仍可调整背景透明度。
-毛玻璃只模糊所选图片，不会实时模糊窗口后方的桌面；桌面透视需要窗口合成器支持。
+旧版条目支持按别名或 IP 匹配 `~/.bashrc` 中的静态 SSH 命令，优先使用其中明确指定的用户和支持的连接选项。若这些命令只有一个登录用户名，添加窗口会自动预填。读取时不会执行 `.bashrc`，编辑和移除也不会改写 `.bashrc` 或 `~/.ssh/config`。
 
-附带浅色 `wterm-mist-light.png` 和深色 `wterm-mist-dark.png` 两张背景图，不会自动替换现有背景。
-deb 安装后位于 `/usr/share/wterm/backgrounds/`，用户级安装位于
-`${XDG_DATA_HOME:-~/.local/share}/wterm/backgrounds/`，源码中位于 `backgrounds/`。
-在背景效果页选择相应图片即可使用；目录内的 `generation-prompts.json` 记录 AI 生成提示词。
+### 会话与快捷键
 
-图片在后台读取和模糊，最大接受 4000 万像素，绘制缓存最长边为 2560 像素；动画图片只读取首帧。
-读取期间仍可操作终端，处理完成前不能保存。图片不可读时显示错误，可重新选择或清除；
-重启时图片丢失则退回主题色。保存的是图片绝对路径，请保留原文件；清除背景不会删除文件。
-设置会即时预览；取消或关闭外观窗口恢复保存值。字体和语法颜色仍在下方终端预览，保存后应用到会话。
+标签可以拖动排序，编号始终按从左到右的位置更新。活动标题来自 shell 或程序，长标题悬停可查看全文。识别到独立的 Codex 字样时显示 `[CODEX]`，该标记只取决于标题。底栏状态反映当前会话的进程状态。会话结束后保留输出，可重新连接。重启应用不会自动恢复 SSH 连接。
+
+| 默认快捷键 | 操作 |
+| --- | --- |
+| `Ctrl+Shift+T` / `Ctrl+Shift+W` | 新建 / 关闭当前会话 |
+| `Ctrl+Shift+C` / `Ctrl+Shift+V` | 复制 / 粘贴 |
+| `Ctrl+Shift+F` | 搜索当前标签的输出和滚动历史 |
+| `Enter` / `Shift+Enter` / `Esc` | 在搜索栏中查找下一处 / 上一处 / 关闭搜索 |
+| `Alt+1` 至 `Alt+9` | 按编号切换标签 |
+| `Ctrl+PageUp` / `Ctrl+PageDown` | 上一个 / 下一个标签 |
+| `Ctrl+=` 或 `Ctrl++` / `Ctrl+-` / `Ctrl+0` | 放大 / 缩小 / 重置字体 |
+
+鼠标拖选文字会自动复制到剪贴板。左键单击空白处，经过系统双击间隔后粘贴。等待期间切换标签、终端失去焦点或会话结束时会取消粘贴。右键打开复制、粘贴和全选菜单。
+
+在“设置 → 常规 → 快捷键”中点击快捷键并按下新组合，按 `Backspace` 清除或 `Esc` 取消录入。保存后立即生效。搜索文本和大小写选项按标签保留，VTE 按行查找。“终端滚动”默认保留 9999 行，设为 0 时关闭历史，减少行数会丢弃超出的旧内容。
 
 ## SFTP 文件传输
 
-文件栏固定在右侧，每次启动只显示顶部文件夹图标；选择远程服务器后点击该图标展开，再次点击收起。
-拖动分隔线调整宽度，收起再打开保留本次窗口的宽度；调整主窗口大小时优先保持侧栏宽度。
-也可右键服务器 →“浏览服务器文件”，只浏览文件而不新建终端。
-首次进入远端登录目录，可输入远端绝对路径、双击目录或点击“↑”导航。
-每个服务器在当前窗口内保留浏览目录；不自动跟随终端中的 `cd`。
+文件栏默认收起。首次浏览会打开远端登录目录，之后可输入绝对路径、双击目录或点击“↑”返回上层。当前窗口分别记住每台服务器的浏览位置，不跟随终端中的 `cd`。进入其他目录失败后，仍可操作上次成功列出的目录。
 
-点击“上传”后，双击单个本地文件即可上传；也可多选后点击“上传”、选择整个目录，或把本地文件拖入文件面板。
-文件选择和命名窗口采用非模态异步处理，打开期间主终端可继续操作；同一目标重复点击会唤回已有窗口，
-不同服务器或任务使用各自的窗口，并显示绑定的服务器和路径。
-确认/取消按钮保留在窗口底部，兼容 GNOME 的标题栏按钮设置。
-下载先选择远端条目，再选择本地目标目录。
-队列位于右侧“文件 · SFTP”面板底部，不占终端高度；串行执行，显示进度和平均速度，支持取消与重试。
-收起面板会同时隐藏队列，传输继续进行；切换服务器或关闭终端标签也不取消传输。
-同名文件在复制前等待选择“覆盖”“另存”“跳过”；目录覆盖会替换该任务内的同名普通文件。
-传输目标固定为创建任务时的服务器和路径，后续切换页面不会改变它。
-关闭应用会提示取消未完成任务；任务历史不跨重启保存。有未完成任务时需先处理再移除服务器。
+- **上传**可以拖入文件或目录，点击“上传”多选文件，也可以双击单个文件直接上传。上传整个目录时选“上传目录”。
+- **下载**先选中远端文件或目录，再选择本地目标目录。也可以新建远端目录、重命名、删除文件或空目录。
+- **同名处理**支持覆盖、另存和跳过。目录任务确认覆盖后会替换任务内所有同名普通文件。文件逐个替换，任务中断时已完成的文件不会回滚。
+- **任务队列**在文件栏底部串行执行，显示进度和平均速度，支持取消和重试。收起面板、切换服务器或关闭终端标签不会中断传输。选择窗口和任务始终绑定原服务器和目录。
+- **关闭应用**时若有未完成任务，wTerm 会提示确认取消。重启后不保留任务历史。
 
-连接复用 OpenSSH 的 SSH 配置、密钥、agent、跳板机和 wTerm 钥匙环认证，通过独立 SFTP 子进程工作。
-未知主机需确认，主机密钥不匹配时拒绝连接。服务器必须启用 SFTP 子系统。
-每次目录读取/任务建立独立连接；无密钥、agent 或已保存密码时，可能重复提示登录。
-文件先写同目录 `.wterm-*.part`，成功后再完成替换；远端覆盖要求支持 OpenSSH `posix-rename` 扩展。
-取消或断网可能留下远端临时文件，任务悬停详情显示路径；重试会重新传输。
-首版不支持续传/目录同步、不跟随符号链接，仅删除文件或空目录，不递归删除非空目录。
+文件操作通过独立的 OpenSSH 子进程访问 SFTP 子系统，沿用 SSH 配置、密钥、agent、跳板机和钥匙环认证。服务器需要启用 SFTP。首次连接需确认未知主机，主机密钥不匹配时拒绝连接。每次目录读取或传输任务都会单独连接，未配置密钥或保存密码时可能多次提示登录。
 
-## 诊断日志
+每个文件先写入目标目录的 `.wterm-*.part` 临时文件。上传时逐次确认写入，关闭文件后核对远端大小，写入失败或大小不符时保留原件。远端覆盖需要服务器支持 OpenSSH 的 `posix-rename` 扩展。逐次确认可能降低高延迟网络下的上传速度。
 
-启动时自动写入 `${XDG_STATE_HOME:-~/.local/state}/wterm/wterm.log`；
-“设置 → 常规 → 诊断日志”显示当前日志路径和进程 PID。默认 INFO，需详细连接阶段记录时：
+取消或断网后若临时文件未能清理，可悬停任务查看路径。重试会重新传输。当前支持普通文件和目录，不跟随符号链接，也不支持断点续传、目录同步或递归删除非空目录。
+
+## 配色、字体和背景
+
+“设置”含常规、文字、颜色和背景四页。终端与界面均可选择 42 套预设，包括 Ubuntu、Solarized、Gruvbox、PaperColor、Claude、Catppuccin 和 Nord 等。界面可跟随终端、独立配色或跟随系统。设置支持实时预览，取消可恢复已保存的外观。只有修改字体并保存时才重置各会话的临时缩放。
+
+终端配色改变默认颜色和 ANSI 0–15 色槽，PaperColor 另适配索引 81、121。程序自行指定的真彩色不受影响。完整列表见 [使用手册](HELP.txt)，配色来源与适配规则见 [THEME_SOURCES.txt](THEME_SOURCES.txt)。
+
+“设置 → 背景”支持 PNG、JPEG 和 WebP，可调图片强度、毛玻璃和背景不透明度（15%–100%）。勾选“背景图片同时应用到终端”后，图片也会显示在终端内容区。毛玻璃仅模糊所选图片，透视桌面需要窗口合成器支持。
+
+- 内置浅色和深色图片位于程序目录的 `backgrounds/`，文件名为 `wterm-mist-light.png` 和 `wterm-mist-dark.png`。同目录的 `generation-prompts.json` 记录生成提示词。
+- 图片在后台处理，最多 4000 万像素，绘制缓存最长边为 2560 像素，动画图片只读首帧。处理完成后才可保存。
+- 自选图片保存绝对路径。图片丢失时使用主题色，修复或替换后可重新选择同一路径刷新预览。清除背景不会删除原图。
+
+wTerm 使用 GTK 默认的显示后端。Wayland 下窗口位置由桌面决定，X11 下请求初始居中。可用 `GDK_BACKEND=x11 wterm` 切换到 X11 或 XWayland，分数缩放下文字可能变模糊。VTE 0.76 及以上将完整字符行贴底，更早的版本使用 VTE 默认对齐方式。
+
+## 配置、日志与卸载
+
+| 默认路径 | 内容 |
+| --- | --- |
+| `~/.config/wterm/servers.json` | 服务器列表、排序和连接信息 |
+| `~/.config/wterm/appearance.json` | 字体、配色、背景 |
+| `~/.config/wterm/terminal.json` | 滚动行数和快捷键 |
+| `~/.local/state/wterm/wterm.log` | 运行日志 |
+| `~/.local/state/wterm/crash.log` | 致命错误和手动线程栈 |
+
+如已设置 `XDG_CONFIG_HOME` 或 `XDG_STATE_HOME`，分别替代 `~/.config` 和 `~/.local/state`。从旧版迁移时，wTerm 会从同级的 `ssh-workbench/` 复制缺少的配置文件，保留原目录和已有的 wTerm 文件。首次读取旧密码时，会将其迁入新的钥匙环条目，写入成功后删除旧条目。旧版内置背景图自动指向当前安装目录。
+
+### 排查问题
+
+在“设置 → 常规 → 诊断日志”查看日志路径和进程 PID。默认级别为 INFO。需要详细记录时，先退出 wTerm，再用 `WTERM_LOG_LEVEL=DEBUG wterm` 启动。报告问题时请附上版本、发生时间、复现步骤和相关日志。
+
+日志记录文件任务状态、连接阶段和异常栈位置，不记录密码、终端正文、完整 SSH 参数、环境变量或传输文件内容。日志目录权限为 0700，文件为 0600。主日志轮转保留最多 4 份，每份约 2 MiB。
+
+主线程超过 10 秒没有心跳时自动记录线程栈。仅对已启用日志的当前 wTerm 进程，可执行 `kill -USR1 <PID>` 手动采集，PID 以诊断窗口显示为准。`crash.log` 超过 2 MiB 时在下次启动截断。
+
+### 卸载
+
+deb 版使用 `sudo apt remove wterm`。用户级安装需删除 `~/.local/bin/wterm`，以及用户数据目录下的 `wterm/`、`applications/local.wterm.App.desktop` 和 `icons/hicolor/scalable/apps/local.wterm.App.svg`。保留配置目录即可沿用设置。
+
+## 开发与打包
+
+在源码根目录使用系统 Python 检查语法。构建 deb 需要 `dpkg-deb`（由 `dpkg` 提供），构建本身无需 root。
 
 ```sh
-WTERM_LOG_LEVEL=DEBUG wterm
+/usr/bin/python3 -m py_compile *.py
+sh build_deb.sh
+(cd dist && sha256sum -c SHA256SUMS)
 ```
 
-日志记录对话框打开/确认/关闭、文件任务编号/状态/字节数、连接进程和异常栈位置，
-不记录密码、完整 SSH 参数/环境、终端正文或传输文件内容。目录权限为 0700、文件为 0600。
-GTK/VTE 警告仅记录来源、级别和调用位置，不保存可能包含用户数据的原始警告文本。
-主日志轮转，最多 4 份、每份约 2 MiB。主线程超过 10 秒没有心跳时自动记录线程栈，
-恢复后记录恢复事件；正常运行的模态事件循环可能仍有心跳，可通过对话框日志判断。
-Python 致命错误和手动线程栈写入同目录 `crash.log`；仅对运行新版且已启用日志的
-进程执行 `kill -USR1 <设置中显示的PID>` 可采集线程栈。不要对旧版进程发送此信号。
-`crash.log` 超过 2 MiB 时在下次启动截断；单次运行中反复手动转储仍可能增大。
-报告问题时提供日志、发生时间及操作步骤即可；退出并重开应用后才加载本次新增的日志功能。
+版本默认来自源码根目录的 `VERSION`，也可以通过 `sh build_deb.sh 0.2.16` 指定。“关于 wTerm”显示实际打包的版本。生成的 `dist/wterm_0.2.16_all.deb` 为架构无关的 Python 程序包，包含程序源码、图标、桌面入口和文档。
 
-## 验证
+### 运行测试
 
-测试需要 `xvfb` 和 `xauth`，使用临时配置与本地模拟进程，不连接真实 SSH 服务器。
+安装运行依赖后，在源码根目录执行以下命令。
 
 ```sh
 sudo apt install xvfb xauth openssh-sftp-server
-/usr/bin/python3 -m py_compile app.py model.py preferences.py credentials.py file_browser.py transfer.py diagnostics.py background.py test_workbench.py test_preferences.py test_credentials.py test_transfer.py test_file_browser.py test_diagnostics.py test_background.py
-/usr/bin/python3 test_credentials.py
-/usr/bin/python3 test_transfer.py
-/usr/bin/python3 test_diagnostics.py
-GDK_BACKEND=x11 xvfb-run -a /usr/bin/python3 -m unittest test_workbench test_preferences
-GDK_BACKEND=x11 xvfb-run -a /usr/bin/python3 test_file_browser.py
-GDK_BACKEND=x11 xvfb-run -a /usr/bin/python3 test_background.py
+GDK_BACKEND=x11 xvfb-run -a /usr/bin/python3 -m unittest discover -v
 ```
 
-测试涵盖独立服务器表单、右键编辑/复制/移除、鼠标选中自动复制与左键单击粘贴、侧栏排序持久化、旧配置兼容、密码保留/替换/清除及失败回滚、
-异步保存期间的关闭/删除/重名处理、askpass 目标匹配、SSH 用户/IP/端口覆盖、
-配置保存、PTY 输入输出、会话切换和回收、外观保存恢复，
-以及 42 套主题的实际 ANSI/前景/背景色块渲染、旧主题配置迁移、界面主题预览/保存/窗口隔离、标签布局/排序/溢出滚动、重排编号与 Alt 快捷键对应和统一底栏状态/重连。
-“在线”依据当前会话进程状态；真实 SSH 断网场景尚未验证。
-截图是测试生成物，不纳入版本控制。
-SFTP 测试使用临时目录和本机 SFTP 子系统；安装 openssh-server 后还会验证仅监听回环地址的
-临时 SSH 服务、公钥登录和主机密钥不匹配拒绝。测试不连接用户实际服务器。
+测试使用临时配置、本地 PTY 和本机 SFTP 子系统。测试机已安装 `openssh-server` 时，还会启动仅监听 `127.0.0.1` 的临时服务，使用独立密钥验证登录、4 MiB 上传和主机密钥变更后的拒绝连接。缺少该组件时自动跳过此项。测试无需连接个人服务器。
 
-详细用法和快捷键见 [HELP.txt](HELP.txt)，主题来源与适配约定见
-[THEME_SOURCES.txt](THEME_SOURCES.txt)。终端配色改变默认色及 ANSI 0–15；PaperColor 另适配索引 81、121，
-不覆盖程序自行指定的 truecolor 颜色。
+回归覆盖鼠标和快捷键、搜索、标签排序、进程回收、服务器复制和移除、钥匙环操作、配置迁移、42 套主题渲染、背景预览、文件传输及错误恢复。测试生成的预览截图不纳入版本控制。
 
-## 开源许可
+## 来源与许可
 
-Copyright (c) 2026 zhou411X。项目以 **GPL-3.0-only** 发布，完整条款见 [LICENSE](LICENSE)。
-配色适配保留上游作者和许可声明，见 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)。
-安装包包含程序源码和许可文本；每个 Release 的对应源码可通过同名 Git 标签获取。
+本项目从 zhou411X 的 Python / GTK 3 归档版 v0.2.14 派生，现以 wTerm 名义继续维护。本文的安装、构建和验证命令适用于仓库根目录的 Python 版。
+
+Copyright (c) 2026 zhou411X。采用 **GPL-3.0-only** 许可证，完整条款见 [LICENSE](LICENSE)。第三方配色和图标的作者及许可声明见 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)。

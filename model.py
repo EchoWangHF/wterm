@@ -558,10 +558,15 @@ class AppearanceStore:
             for key, previous in zip(("foreground", "background", "cursor"), previous_colors):
                 if data[key].lower() == previous:
                     data[key] = THEMES[theme][key]
-        # Bundled backgrounds were renamed with the application; keep the saved choice working.
+        # Both the package directory and its wallpaper filenames changed. Resolve
+        # against the running installation, including paths saved mid-migration.
         image = Path(effects["background_image"])
-        if image.parent.name == "backgrounds" and image.name in RENAMED_BACKGROUNDS:
-            effects["background_image"] = str(image.with_name(RENAMED_BACKGROUNDS[image.name]))
+        bundled = Path(__file__).resolve().parent / "backgrounds"
+        if image.parent.name == "backgrounds":
+            filename = RENAMED_BACKGROUNDS.get(image.name, image.name)
+            if (filename in RENAMED_BACKGROUNDS.values()
+                    and (image.parent == bundled or image.parent.parent.name in ("ztermpy", "zterm", "wterm"))):
+                effects["background_image"] = str(bundled / filename)
         return dict(data, **effects, interface_theme=data.get("interface_theme", "follow-terminal"))
 
     def load(self):

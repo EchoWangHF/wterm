@@ -82,6 +82,41 @@ class TransferTests(unittest.TestCase):
         self.assertEqual(list(self.remote.rglob(".wterm-*.part")), [])
         self.assertEqual(list(self.local.rglob(".wterm-*.part")), [])
 
+    def test_upload_more_than_100_sftp_packets(self):
+        source, target = self.local / "large", self.remote / "large"
+        source.write_bytes(bytes(range(256)) * 16384)
+        job = self.job("upload", source, target)
+        self.assertEqual(job.state, "done", job.error)
+        self.assertEqual(target.read_bytes(), source.read_bytes())
+
+    def test_write_rejection_keeps_old_target(self):
+        self.endpoint = Endpoint("test", "隔离 SFTP",
+                                 ("/usr/lib/openssh/sftp-server", "-P", "write", "-d", str(self.remote)))
+        source, target = self.local / "data", self.remote / "data"
+        source.write_bytes(b"x" * 65536)
+        target.write_bytes(b"original")
+        job = self.job("upload", source, target, overwrite=True)
+        self.assertEqual(target.read_bytes(), b"original")
+        self.assertEqual(job.state, "failed")
+        self.assertEqual(list(self.remote.glob(".wterm-*.part")), [])
+
+    def test_short_remote_file_is_never_published(self):
+        source, target = self.local / "data", self.remote / "data"
+        source.write_bytes(b"replacement")
+        target.write_bytes(b"original")
+
+        def short_write(reader, writer, job):
+            data = reader.read()
+            writer.write(data[:-1])
+            job.done += len(data)
+
+        self.manager.stream = short_write
+        job = self.job("upload", source, target, overwrite=True)
+        self.assertEqual(job.state, "failed")
+        self.assertIn("远端临时文件大小", job.error)
+        self.assertEqual(target.read_bytes(), b"original")
+        self.assertEqual(list(self.remote.glob(".wterm-*.part")), [])
+
     def test_conflict_preserves_original_and_overwrite_is_explicit(self):
         source = self.local / "file"
         source.write_text("replacement")
@@ -260,9 +295,17 @@ class SSHTransportTests(unittest.TestCase):
                                         original.environment)
                     with SFTPConnection(endpoint, threading.Event()) as sftp:
                         self.assertEqual(sftp.normalize("."), str(root))
-                        with sftp.open(str(root / "SSH 上传.txt"), "w") as stream:
-                            stream.write(b"real SSH + SFTP")
-                    self.assertEqual((root / "SSH 上传.txt").read_bytes(), b"real SSH + SFTP")
+                    source, target = root / "source.bin", root / "SSH 上传.bin"
+                    source.write_bytes(bytes(range(256)) * 16384)
+                    manager = TransferManager(lambda _: None, lambda callback, *args: callback(*args))
+                    try:
+                        job = manager.submit(endpoint, "upload", str(source), str(target))
+                        wait_for(lambda: not manager.active())
+                        self.assertEqual(job.state, "done", job.error)
+                        self.assertEqual(target.read_bytes(), source.read_bytes())
+                    finally:
+                        manager.close()
+                        manager.worker.join(timeout=5)
                     known.write_text(f"[127.0.0.1]:{port} " + (root / "wrong-host.pub").read_text())
                     with self.assertRaisesRegex(RuntimeError, "HOST IDENTIFICATION HAS CHANGED"):
                         with SFTPConnection(endpoint, threading.Event()):

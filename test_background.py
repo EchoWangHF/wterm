@@ -111,6 +111,23 @@ class BackgroundTests(unittest.TestCase):
         pump_until(lambda: self.window.background_renderer.pixbuf is not None)
         self.assertFalse(self.window.files.panel.get_visible())
 
+    def test_reselecting_same_image_retries_and_reloads_replaced_contents(self):
+        dialog = self.window.show_appearance()
+        renderer = self.window.background_renderer
+        path = self.root / "same.png"
+        dialog.set_background_image(str(path))
+        pump_until(lambda: not renderer.loading)
+        self.assertTrue(renderer.error)
+        for color in ((128, 4, 8), (2, 80, 170)):
+            Image.new("RGB", (48, 32), color).save(path)
+            dialog.set_background_image(str(path))
+            pump_until(lambda: not renderer.loading)
+            self.assertFalse(renderer.error)
+            self.assertEqual(tuple(renderer.pixbuf.get_pixels()[:3]), color)
+            self.assertTrue(dialog.get_widget_for_response(Gtk.ResponseType.OK).get_sensitive())
+        dialog.response(Gtk.ResponseType.OK)
+        self.assertEqual(self.window.appearance_store.load()["background_image"], str(path))
+
     def test_image_errors_clear_and_chooser_is_nonmodal(self):
         dialog = AppearanceDialog(self.window)
         dialog.set_background_image(str(self.root / "missing.png"))
