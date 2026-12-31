@@ -1,5 +1,6 @@
 """Persistent preferences and real VTE search/keyboard behavior (xvfb-run)."""
 
+import json
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -32,10 +33,28 @@ class PreferencesStoreTests(unittest.TestCase):
                     store.save({"scrollback_lines": value})
             for shortcuts in ({"search": "x"}, {"search": "<Shift>x"}, {"search": "Escape"},
                               {"search": "NotAKey"}, {"search": []}, {"unknown": "F7"},
-                              {"search": "<Control><Shift>t"}, {"search": "<Control>plus"}):
+                              {"search": "<Control><Shift>c"}, {"search": "<Control>plus"}):
                 with self.subTest(shortcuts=shortcuts), self.assertRaises(ValueError):
                     store.save({"shortcuts": shortcuts})
             self.assertEqual(store.path.read_bytes(), before)
+
+    def test_legacy_session_bindings_are_retired_without_resetting_other_preferences(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = PreferencesStore(Path(directory) / "terminal.json")
+            original = json.dumps({"scrollback_lines": 4321, "shortcuts": {
+                "new_session": "F6", "close_session": "<Control><Shift>w",
+                "search": "F6", "paste": ""}})
+            store.path.write_text(original)
+            loaded = store.load()
+            self.assertEqual(loaded["scrollback_lines"], 4321)
+            self.assertEqual(loaded["shortcuts"]["search"], "F6")
+            self.assertEqual(loaded["shortcuts"]["paste"], "")
+            self.assertNotIn("new_session", loaded["shortcuts"])
+            self.assertNotIn("close_session", loaded["shortcuts"])
+            self.assertEqual(store.path.read_text(), original)
+            store.save(loaded)
+            self.assertEqual(json.loads(store.path.read_text()), loaded)
+            self.assertEqual(store.load(), loaded)
 
     def test_corrupt_file_is_not_overwritten(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -181,12 +200,14 @@ class TerminalPreferencesTests(unittest.TestCase):
         dialog.response(Gtk.ResponseType.OK)
         self.assertIn("2345 行", appearance.scrollback_summary.get_text())
         window.set_preferences(window.preferences_store.save(
-            {"scrollback_lines": 2345, "shortcuts": {"new_session": "F9", "search": ""}}))
+            {"scrollback_lines": 2345, "shortcuts": {"search": "F9"}}))
         other = Window(store=self.store, command_factory=lambda _: ["/bin/cat"])
         try:
             for candidate in (window, other):
-                self.assertEqual(candidate.add_button.get_tooltip_text(), "新会话 · F9")
-                self.assertEqual(candidate.search_button.get_tooltip_text(), "搜索终端输出")
+                self.assertEqual(candidate.add_button.get_tooltip_text(), "新会话")
+                self.assertEqual(candidate.search_button.get_tooltip_text(), "搜索终端输出 · F9")
+            window.set_preferences(window.preferences_store.save({"shortcuts": {"search": ""}}))
+            self.assertEqual(window.search_button.get_tooltip_text(), "搜索终端输出")
         finally:
             other.destroy()
 
@@ -282,7 +303,7 @@ class TerminalPreferencesTests(unittest.TestCase):
         dialog = self.window.show_shortcuts()
         search_row = str(list(SHORTCUTS).index("search"))
         old = tuple(dialog.bindings[search_row][2:4])
-        dialog.edited(dialog.accel, search_row, Gdk.KEY_t,
+        dialog.edited(dialog.accel, search_row, Gdk.KEY_c,
                       Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK, 0)
         self.assertIn("冲突", dialog.error.get_text())
         self.assertEqual(tuple(dialog.bindings[search_row][2:4]), old)
@@ -312,14 +333,53 @@ class TerminalPreferencesTests(unittest.TestCase):
         with patch.object(self.terminal, "paste_clipboard") as paste:
             self.assertFalse(self.window.key_pressed(self.window, self.event("v", ctrlshift)))
             paste.assert_not_called()
-        settings = self.window.preferences_store.save({"shortcuts": {"new_session": "F7", "close_session": ""}})
+        settings = self.window.preferences_store.save({"shortcuts": {"search": ""}})
         self.window.set_preferences(settings)
-        self.assertFalse(self.window.key_pressed(self.window, self.event("w", ctrlshift)))
-        self.assertTrue(self.window.key_pressed(self.window, self.event("F7")))
-        self.assertEqual(self.window.groups[""].get_n_pages(), 2)
+        self.assertFalse(self.window.key_pressed(self.window, self.event("F6")))
         self.assertFalse(self.window.key_pressed(self.window, self.event("c", Gdk.ModifierType.CONTROL_MASK)))
         self.assertFalse(self.window.key_pressed(self.window, self.event("1", Gdk.ModifierType.MOD1_MASK | Gdk.ModifierType.SHIFT_MASK)))
         self.assertFalse(self.window.key_pressed(self.window, self.event("x")))
+
+    def test_server_management_is_not_in_shortcut_settings(self):
+        from app import Gtk
+        window = self.window
+        menu = window.server_context_menu("other")
+        try:
+            controls = [window.add_server_button, *menu.get_children()]
+            names = {widget.get_label() for widget in controls}
+            self.assertTrue({"添加服务器", "编辑服务器", "移除服务器", "复制服务器", "浏览服务器文件"} <= names)
+            self.assertFalse(any(widget.list_accel_closures() for widget in controls))
+            dialog = window.show_shortcuts()
+            self.assertTrue(names.isdisjoint(row[1] for row in dialog.bindings))
+            self.assertFalse(any("server" in row[0] for row in dialog.bindings))
+            dialog.response(Gtk.ResponseType.CANCEL)
+        finally:
+            menu.destroy()
+
+    def test_session_actions_do_not_intercept_default_or_previously_customized_keys(self):
+        from app import Gdk, Gtk
+        window = self.window
+        group = window.groups[""]
+        first = window.current_session()
+        ctrlshift = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK
+        for bindings in ({}, {"new_session": "F7", "close_session": "F8"}):
+            window.set_preferences(window.preferences_store.validate({"shortcuts": bindings}))
+            dialog = window.show_shortcuts()
+            self.assertFalse({"new_session", "close_session"} & {row[0] for row in dialog.bindings})
+            dialog.response(Gtk.ResponseType.REJECT)
+            self.assertFalse({"new_session", "close_session"} & {row[0] for row in dialog.bindings})
+            dialog.response(Gtk.ResponseType.OK)
+            for event in (self.event("t", ctrlshift), self.event("w", ctrlshift),
+                          self.event("F7"), self.event("F8")):
+                self.assertFalse(window.key_pressed(window, event))
+            self.assertEqual(group.get_children(), [first])
+            self.assertTrue(first.alive)
+        # Users can now assign the freed keys to an unrelated action.
+        remapped = window.preferences_store.validate({"shortcuts": {"search": "<Control><Shift>t"}})
+        window.set_preferences(remapped)
+        self.assertTrue(window.key_pressed(window, self.event("t", ctrlshift)))
+        self.assertTrue(first.search_bar.get_visible())
+        self.assertEqual(group.get_children(), [first])
 
 
 if __name__ == "__main__":

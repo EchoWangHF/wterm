@@ -1388,6 +1388,71 @@ class TerminalTests(unittest.TestCase):
                 window.close_window()
                 window.destroy()
 
+    def test_visible_tab_buttons_manage_sessions_on_the_selected_server(self):
+        from app import Window
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = AliasStore(Path(directory) / "servers.json")
+            store.save(["server-a", "server-b"])
+            opened = []
+
+            def command(alias):
+                opened.append(alias)
+                return ["/bin/cat"]
+
+            window = Window(store=store, command_factory=command)
+            window.confirm = lambda *_: True
+            try:
+                self.assertEqual(window.add_button.get_label(), "新会话")
+                self.assertFalse(window.add_button.get_sensitive())
+                window.server_list.select_row(window.rows["server-a"])
+                group = window.groups["server-a"]
+                first = window.current_session()
+                add = group.add_button
+                pump_until(lambda: first.alive and add.get_mapped() and add.get_allocated_width() > 1)
+                row = group.tabs[first][0]
+                edge = row.translate_coordinates(group.panel, row.get_allocated_width(), 0)[0]
+                self.assertIn(add.translate_coordinates(group.panel, 0, 0)[0] - edge, range(0, 9))
+                self.assertEqual(add.get_label(), "+")
+                self.assertEqual(add.get_tooltip_text(), "新会话")
+                self.assertFalse(add.get_focus_on_click())
+                add.clicked()
+                second = window.current_session()
+                pump_until(lambda: second.alive and second.terminal.get_mapped())
+                self.assertNotEqual(first.pid, second.pid)
+                self.assertEqual(opened, ["server-a", "server-a"])
+                self.assertTrue(first.alive)
+                window.server_list.select_row(window.rows["server-b"])
+                other = window.groups["server-b"]
+                pump_until(lambda: window.current_session().alive and other.add_button.get_mapped())
+                self.assertFalse(add.get_mapped())
+                other.add_button.clicked()
+                pump_until(lambda: window.current_session().alive)
+                self.assertEqual(opened, ["server-a", "server-a", "server-b", "server-b"])
+                window.server_list.select_row(window.rows["server-a"])
+                self.assertIs(window.current_session(), second)
+                close = row.get_children()[1]
+                self.assertEqual(close.get_label(), "×")
+                window.confirm = lambda *_: False
+                close.clicked()
+                self.assertEqual(group.get_children(), [first, second])
+                window.confirm = lambda *_: True
+                close.clicked()
+                self.assertEqual(group.get_children(), [second])
+                self.assertTrue(second.alive)
+                group.tabs[second][0].get_children()[1].clicked()
+                self.assertEqual(group.get_n_pages(), 0)
+                self.assertTrue(add.get_mapped())
+                add.clicked()
+                pump_until(lambda: window.current_session().alive and group.tab_scroll.get_mapped())
+                self.assertEqual(opened[-1], "server-a")
+                self.assertEqual(group.get_n_pages(), 1)
+                self.assertEqual(other.get_n_pages(), 2)
+            finally:
+                window.confirm = lambda *_: True
+                window.close_window()
+                window.destroy()
+
     def test_tab_numbers_follow_positions_and_alt_shortcuts(self):
         from types import SimpleNamespace
         from unittest.mock import patch
@@ -1730,8 +1795,14 @@ class TerminalTests(unittest.TestCase):
             pump_until(lambda: adjustment.get_upper() > adjustment.get_page_size()
                        and last_tab_visible())
             self.assertLessEqual(window.get_allocated_width(), 500, "Tabs must scroll instead of widening the window")
+            add = group.add_button
+            self.assertTrue(add.get_mapped())
+            x = add.translate_coordinates(group.panel, 0, 0)[0]
+            self.assertGreaterEqual(x, group.tab_scroll.get_allocated_width())
+            self.assertLessEqual(x + add.get_allocated_width(), group.panel.get_allocated_width())
             group.set_current_page(0)
             pump_until(lambda: adjustment.get_value() == 0)
+            self.assertEqual(add.translate_coordinates(group.panel, 0, 0)[0], x)
             last = group.get_nth_page(group.get_n_pages() - 1)
             group.tabs[last][0].get_children()[1].clicked()
             for page in group.get_children():

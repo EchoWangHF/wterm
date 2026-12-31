@@ -1473,14 +1473,34 @@ class SessionNotebook(Gtk.Notebook):
             .session-tab-close:hover {
                 background-color: alpha(@theme_fg_color, 0.12);
             }
+            .session-tab-new {
+                min-width: 32px;
+                min-height: 28px;
+                padding: 0;
+                font-size: 140%;
+                font-weight: bold;
+            }
         """)
         self.panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        bar = Gtk.Box(spacing=3)
+        bar.get_style_context().add_class("workspace-tabs")
         self.tab_strip = Gtk.Box(spacing=3)
         self.tab_strip.get_style_context().add_class("workspace-tabs")
         self.tab_scroll = Gtk.ScrolledWindow()
         self.tab_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
+        # Fit the tabs until they overflow. Only the tabs scroll, never the + button.
+        self.tab_scroll.set_propagate_natural_width(True)
         self.tab_scroll.add(self.tab_strip)
-        self.panel.pack_start(self.tab_scroll, False, False, 0)
+        bar.pack_start(self.tab_scroll, False, True, 0)
+        self.add_button = Gtk.Button(label="+")
+        self.add_button.set_tooltip_text("新会话")
+        self.add_button.set_focus_on_click(False)
+        self.add_button.get_accessible().set_name("新建会话标签")
+        style = self.add_button.get_style_context()
+        style.add_class("session-tab-new")
+        style.add_provider(self.tab_css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        bar.pack_start(self.add_button, False, False, 0)
+        self.panel.pack_start(bar, False, False, 0)
         self.panel.pack_start(self, True, True, 0)
         self.drag_target = Gtk.TargetEntry.new(
             f"application/x-wterm-tab-{id(self)}", Gtk.TargetFlags.SAME_APP, 0)
@@ -1499,6 +1519,7 @@ class SessionNotebook(Gtk.Notebook):
         select.add(session.tab_label)
         select.connect("clicked", self.select_clicked, session)
         close = button("×", lambda _: close_session(session), "关闭会话")
+        close.get_accessible().set_name("关闭会话")
         close.set_relief(Gtk.ReliefStyle.NONE)
         close.set_focus_on_click(False)
         close.set_margin_start(4)
@@ -1514,6 +1535,7 @@ class SessionNotebook(Gtk.Notebook):
         row.pack_end(close, False, False, 0)
         self.tabs[session] = (row, select)
         self.tab_strip.pack_start(row, False, False, 0)
+        self.tab_scroll.show()
         select.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, [self.drag_target], Gdk.DragAction.MOVE)
         select.drag_dest_set(Gtk.DestDefaults.ALL, [self.drag_target], Gdk.DragAction.MOVE)
         select.connect("drag-data-get", lambda widget, context, data, info, timestamp:
@@ -1563,6 +1585,8 @@ class SessionNotebook(Gtk.Notebook):
     def page_removed(self, notebook, session, index):
         row, select = self.tabs.pop(session)
         row.destroy()
+        if not self.tabs:
+            self.tab_scroll.hide()
         self.renumber_tabs()
 
     def renumber_tabs(self):
@@ -1638,7 +1662,8 @@ class Window(Gtk.ApplicationWindow):
         self.sidebar_toggle.set_tooltip_text("收起服务器栏")
         self.sidebar_toggle.get_accessible().set_name("展开或收起服务器栏")
         header.pack_start(self.sidebar_toggle)
-        self.add_button = button("", lambda _: self.new_session(), icon_name="wterm-plus-symbolic")
+        self.add_button = button("新会话", lambda _: self.new_session(), "新会话",
+                                 icon_name="wterm-plus-symbolic")
         self.add_button.set_focus_on_click(False)
         self.add_button.get_accessible().set_name("新会话")
         self.add_button.set_sensitive(False)
@@ -1658,7 +1683,7 @@ class Window(Gtk.ApplicationWindow):
                                     icon_name="wterm-search-symbolic")
         self.search_button.get_accessible().set_name("搜索终端输出")
         self.search_button.set_sensitive(False)
-        self.refresh_shortcut_hints()
+        self.refresh_search_hint()
         header.pack_end(self.search_button)
         self.set_titlebar(header)
         pane = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL)
@@ -1729,7 +1754,7 @@ class Window(Gtk.ApplicationWindow):
             self.get_icon().scale_simple(64, 64, GdkPixbuf.InterpType.BILINEAR)), False, False, 0)
         welcome.pack_start(Gtk.Label(label="你的服务器，一个工作台"), False, False, 0)
         welcome.pack_start(Gtk.Label(label="点击左侧“添加服务器”新增服务器。\n"
-                                    "选择服务器后，用标题栏的 ＋ 打开更多会话。\n"
+                                    "选择服务器后，点击标签旁的 ＋ 新建会话。\n"
                                     "切换服务器会保留当前连接。", justify=Gtk.Justification.CENTER), False, False, 0)
         self.stack.add_named(welcome, "welcome")
         self.files = FileTransfers(self)
@@ -1837,17 +1862,16 @@ class Window(Gtk.ApplicationWindow):
         self.preferences_dialog.present()
         return self.preferences_dialog
 
-    def refresh_shortcut_hints(self):
-        for widget, action in ((self.add_button, "new_session"), (self.search_button, "search")):
-            binding = self.preferences["shortcuts"][action]
-            title = widget.get_accessible().get_name()
-            if binding:
-                title += " · " + Gtk.accelerator_get_label(*Gtk.accelerator_parse(binding))
-            widget.set_tooltip_text(title)
+    def refresh_search_hint(self):
+        binding = self.preferences["shortcuts"]["search"]
+        title = self.search_button.get_accessible().get_name()
+        if binding:
+            title += " · " + Gtk.accelerator_get_label(*Gtk.accelerator_parse(binding))
+        self.search_button.set_tooltip_text(title)
 
     def set_preferences(self, settings):
         self.preferences = settings
-        self.refresh_shortcut_hints()
+        self.refresh_search_hint()
         if self.appearance_dialog is not None:
             self.appearance_dialog.refresh_scrollback()
         for group in self.groups.values():
@@ -2100,6 +2124,7 @@ class Window(Gtk.ApplicationWindow):
         self.update_server_title()
         if row.alias not in self.groups:
             notebook = SessionNotebook()
+            notebook.add_button.connect("clicked", lambda _: self.new_session())
             notebook.connect_after("switch-page", self.session_switched, row.alias)
             notebook.connect_after("page-removed", lambda *_: self.render_status())
             self.groups[row.alias] = notebook
@@ -2285,9 +2310,6 @@ class Window(Gtk.ApplicationWindow):
         if action == "search":
             self.show_terminal_search()
             return True
-        if action == "new_session":
-            self.new_session()
-            return True
         if session is None:
             return False
         # Text fields keep their own editing shortcuts; never paste into a
@@ -2296,10 +2318,8 @@ class Window(Gtk.ApplicationWindow):
             focus = self.get_focus()
             if isinstance(focus, (Gtk.Editable, Gtk.TextView)):
                 return False
-        if action in ("close_session", "copy", "paste"):
-            if action == "close_session":
-                self.close_session(session)
-            elif action == "copy":
+        if action in ("copy", "paste"):
+            if action == "copy":
                 session.terminal.copy_clipboard_format(Vte.Format.TEXT)
             else:
                 session.terminal.paste_clipboard()

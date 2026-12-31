@@ -13,8 +13,6 @@ from model import save_json
 
 
 SHORTCUTS = {
-    "new_session": ("新会话", "<Control><Shift>t"),
-    "close_session": ("关闭当前会话", "<Control><Shift>w"),
     "copy": ("复制", "<Control><Shift>c"),
     "paste": ("粘贴", "<Control><Shift>v"),
     "search": ("搜索终端", "<Control><Shift>f"),
@@ -53,6 +51,11 @@ class PreferencesStore:
         if type(lines) is not int or not 0 <= lines <= 1000000:
             raise ValueError("滚动缓冲区须为 0–1000000 行的整数。")
         supplied = data.get("shortcuts", {})
+        # Older files include the two session actions, sometimes with custom keys.
+        if isinstance(supplied, dict):
+            supplied = supplied.copy()
+            supplied.pop("new_session", None)
+            supplied.pop("close_session", None)
         if not isinstance(supplied, dict) or supplied.keys() - SHORTCUTS.keys():
             raise ValueError("快捷键配置包含未知操作。")
         shortcuts = default_preferences()["shortcuts"] | supplied
