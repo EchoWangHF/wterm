@@ -19,7 +19,7 @@ import uuid
 import credentials
 from model import server_ssh_command, ssh_command
 
-LOG = logging.getLogger("zterm.transfer")
+LOG = logging.getLogger("wterm.transfer")
 
 
 @dataclass(frozen=True)
@@ -42,7 +42,7 @@ def endpoint_for(server_id, profile=None):
     environment = {
         "SSH_ASKPASS": str(Path(credentials.__file__).resolve()),
         "SSH_ASKPASS_REQUIRE": "force",
-        "ZTERM_SSH_BACKGROUND": "0",
+        "WTERM_SSH_BACKGROUND": "0",
     }
     environment.update(credentials.ssh_environment(server_id, profile))
     return Endpoint(server_id, profile["name"] if profile else server_id,
@@ -375,7 +375,7 @@ class TransferManager:
             try:
                 if upload:
                     temporary = posixpath.join(posixpath.dirname(target),
-                                              ".zterm-" + uuid.uuid4().hex + ".part")
+                                              ".wterm-" + uuid.uuid4().hex + ".part")
                     job.partial = temporary
                     with open(source, "rb") as reader, client.open(temporary, "wx") as writer:
                         writer.set_pipelined(True)
@@ -390,7 +390,7 @@ class TransferManager:
                     else:
                         client.rename(temporary, target)
                 else:
-                    fd, temporary = tempfile.mkstemp(prefix=".zterm-", suffix=".part",
+                    fd, temporary = tempfile.mkstemp(prefix=".wterm-", suffix=".part",
                                                      dir=posixpath.dirname(target))
                     job.partial = temporary
                     with os.fdopen(fd, "wb") as writer, client.open(source, "rb") as reader:

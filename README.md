@@ -1,14 +1,15 @@
-# ztermpy（Python / GTK3 归档版）
+# wTerm（Python / GTK3 版）
 
-> **维护说明**：本仓库为原 Python + GTK3 版本的最终归档版（`v0.2.14`），**即日起停止维护**。主力版本已全面转向 Rust + GTK4 实现，请前往新仓库 **[zhou411X/zterm](https://github.com/zhou411X/zterm)**。
+> 本仓库由 zhou411X 的 Python / GTK3 终端归档版（`v0.2.14`）派生，现以 **wTerm** 的名义继续维护。
 
-ztermpy 项目的应用显示名为 **zTermPy**，是基于 Python、GTK 3 和 VTE 的独立终端应用，支持本地终端与按服务器分组的 SSH 会话。
+wTerm 是是基于 Python、GTK 3 和 VTE 的独立终端应用，支持本地终端与按服务器分组的 SSH 会话。
 
-[下载 deb 安装包](https://github.com/zhou411X/ztermpy/releases/latest) · [更新记录](CHANGELOG.md) · [GPL-3.0 许可证](LICENSE)
+[下载 deb 安装包](https://github.com/EchoWangHF/wterm/releases/latest) · [更新记录](CHANGELOG.md) · [GPL-3.0 许可证](LICENSE)
 
 - 添加服务器时填写显示别名、IP、用户名、密码和端口（默认 22）；侧栏和窗口标题显示别名。密码存入系统钥匙环，留空使用密钥登录。
-- 左侧栏按钮或右键服务器 →“编辑服务器”可修改别名、IP、用户名、密码和端口；密码留空保留原密码，也可清除已保存密码。连接信息用于新会话或重新连接，现有连接继续运行。
-- “复制服务器”按同一 IP/用户名/端口和已存密码新建副本（密码自动复制，无需重输），副本别名自动加“ 副本”后缀。
+- 右键服务器 →“编辑服务器”可修改别名、IP、用户名、密码和端口；密码留空保留原密码，也可清除已保存密码。连接信息用于新会话或重新连接，现有连接继续运行。
+- 右键“复制服务器”按同一 IP/用户名/端口和已存密码新建副本（密码自动复制，无需重输），副本别名自动加“ 副本”后缀。
+- 终端中鼠标拖选文字即自动复制，在空白处左键单击直接粘贴；右键始终弹出复制 / 粘贴 / 全选菜单。
 - 每个服务器拥有独立会话标签，切换服务器保留连接；支持重连及关闭确认。
 - 左侧服务器支持拖拽排序，插入位置以指示线显示，顺序自动保存并在重启后保留；本地终端固定在顶部。
 - 会话标签显示 `[序号] 活动内容`；识别到 Codex 标题时额外显示 `[CODEX]`。每个标签固定宽度 240（原宽度的 1.5 倍），长标题末尾省略、悬停显示完整内容；关闭按钮在右侧，“+”位于标题栏左侧的服务器展开/收起按钮旁。
@@ -28,30 +29,30 @@ ztermpy 项目的应用显示名为 **zTermPy**，是基于 Python、GTK 3 和 V
 - 支持 Monokai、Ayu Light / Dark、AyuMirage、Breadog、Claude Light / Dark、ClawBeige Light / Dark、DragonBeige、FaultySchematics、NightOwl Light / Dark、RetroTheme、TokyoNight Light / Dark / Storm、VintageLight，以及 Catppuccin（Latte / Frappe / Macchiato / Mocha）、Dracula、Kanagawa、Nord、One Dark、Rosé Pine / Dawn；终端与界面均可选择。
 - PaperColor 额外适配截图中默认 Vim 的注释/语句色槽及 256 色索引 81、121；这是调色板近似，不替代 Vim 的语法主题规则。
 - 六套 GNOME Terminal / Ubuntu 配色：浅黄黑字、白底黑字、黑底灰字、黑底白字、黑底绿字、Ubuntu；连同上述配色共 42 套主题。
-- 圆角羽毛应用图标和独立桌面启动入口；配置在重启后保留，不自动重连服务器。
+- 圆角应用图标和独立桌面启动入口；配置在重启后保留，不自动重连服务器。
 
 ## 安装已发布的 deb 包（推荐）
 
 适用于提供 GTK 3 / VTE 的 Linux 桌面。已在 Ubuntu 24.04、Python 3.12、VTE 0.76 上验证。
 需要图形桌面环境；其他 Debian / Ubuntu 版本尚未逐一验证。
 
-从 [Releases](https://github.com/zhou411X/zterm/releases) 下载
-`zterm_0.2.13_all.deb`，进入下载目录后安装：
+从 [Releases](https://github.com/EchoWangHF/wterm/releases) 下载
+`wterm_<版本>_all.deb`，进入下载目录后安装（以 `0.2.14` 为例）：
 
 ```sh
-sudo apt install ./zterm_0.2.13_all.deb
-/usr/bin/zterm
+sudo apt install ./wterm_0.2.14_all.deb
+/usr/bin/wterm
 ```
 
 也支持 `dpkg -i`；如果提示缺少依赖，随后用 apt 补齐：
 
 ```sh
-sudo dpkg -i ./zterm_0.2.13_all.deb
+sudo dpkg -i ./wterm_0.2.14_all.deb
 # 仅当上一步报告缺少依赖时执行：
 sudo apt --fix-broken install
 ```
 
-也可在应用菜单搜索“zTerm”。升级使用同样的安装命令，
+也可在应用菜单搜索“wTerm”。升级使用同样的安装命令，
 之后重新打开应用；已有窗口不会自动加载新版。Release 同时提供 `SHA256SUMS`，
 与 deb 放在同一目录后可运行 `sha256sum -c SHA256SUMS` 校验下载内容。
 
@@ -62,13 +63,13 @@ sudo apt --fix-broken install
 ```sh
 sudo apt update
 sudo apt install git python3 python3-gi python3-gi-cairo python3-cairo python3-pil python3-paramiko gir1.2-gtk-3.0 gir1.2-vte-2.91 gir1.2-secret-1 gnome-keyring librsvg2-common openssh-client
-git clone https://github.com/zhou411X/zterm.git
-cd zterm
+git clone https://github.com/EchoWangHF/wterm.git
+cd wterm
 /usr/bin/python3 app.py
 ```
 
 程序要求 Python 3.9+。使用系统 `/usr/bin/python3`，以便找到 apt 安装的 GTK/VTE 绑定。
-zTerm 使用 GTK 默认的显示后端，在 Wayland 桌面上使用原生 Wayland，避免强制 XWayland 在分数缩放下使文字发虚。
+wTerm 使用 GTK 默认的显示后端，在 Wayland 桌面上使用原生 Wayland，避免强制 XWayland 在分数缩放下使文字发虚。
 Wayland 下主窗口和外观窗口的位置由桌面决定；X11 下请求初始居中，之后可自由拖动。不修改系统全局设置。
 如需手动使用 XWayland，可用 `GDK_BACKEND=x11 /usr/bin/python3 app.py` 启动，但分数缩放下文字可能变模糊。
 VTE 0.76 及以上将完整字符行贴底显示，不足一行的高度余量留在顶部，减少最大化时终端底部的空白；
@@ -77,12 +78,12 @@ VTE 0.76 及以上将完整字符行贴底显示，不足一行的高度余量�
 
 ```sh
 sh install.sh
-~/.local/bin/zterm
+~/.local/bin/wterm
 ```
 
-用户级安装文件位于 `${XDG_DATA_HOME:-~/.local/share}/ssh-workbench/`，
+用户级安装文件位于 `${XDG_DATA_HOME:-~/.local/share}/wterm/`，
 设置位于 `${XDG_CONFIG_HOME:-~/.config}/ssh-workbench/`。服务器别名和外观分别保存在
-`servers.json` 和 `appearance.json`。左侧服务器栏底部依次排列“添加服务器”“编辑服务器”“复制服务器”“移除服务器”。
+`servers.json` 和 `appearance.json`。左侧服务器栏底部只有“添加服务器”；编辑、复制、移除服务器统一放在服务器的右键菜单中。
 点击“添加服务器”可指定 IPv4/IPv6 地址、用户名和端口，
 显示别名留空时使用 IP；这些连接字段优先于 `~/.ssh/config`。密钥和跳板等其他设置仍由 OpenSSH 管理。
 “添加服务器”使用独立窗口，可单独移动、缩放，填写期间主终端仍可操作；重复点击会唤回已有窗口。
@@ -93,12 +94,12 @@ sh install.sh
 填写的密码通过 libsecret 保存在系统钥匙环，配置文件、SSH 参数和环境变量中均不包含密码。
 保存密码需要桌面 Secret Service（如 GNOME Keyring）；钥匙环不可用时会提示保存失败。
 SSH 仍先尝试密钥，再通过 askpass 读取保存的密码；首次连接需要确认服务器主机密钥。
-侧栏底部或右键服务器 →“移除服务器”可删除对应连接配置及钥匙环条目，不修改 `.bashrc` 或 `.ssh/config`。
+右键服务器 →“移除服务器”可删除对应连接配置及钥匙环条目，不修改 `.bashrc` 或 `.ssh/config`。
 右键移除作用于所点击的服务器；有活动会话时先确认，有未完成文件任务时禁止移除，其他服务器会话保持运行。
 
-从 SSH 工作台升级：应用现名 zTerm，启动命令为 `zterm`；旧命令 `ssh-workbench`
-仍可使用。沿用原来的数据目录、配置目录和桌面入口标识，服务器列表和外观设置无需迁移。
-deb 包名从 `ssh-workbench` 改为 `zterm`，安装新版时替换旧包。
+从旧版本升级：配置目录仍是 `${XDG_CONFIG_HOME:-~/.config}/ssh-workbench/`，服务器列表和外观设置无需迁移；
+已保存的密码在首次连接时自动迁移到新的钥匙环条目，旧条目随即删除；选择过的内置背景图自动指向新文件名。
+旧版本的启动器和桌面入口不再由本版本维护，可手动删除。
 
 ## 构建 deb 安装包
 
@@ -109,21 +110,21 @@ sudo apt install dpkg
 # Python 语法编译检查；不会生成本机架构专用的可执行程序。
 /usr/bin/python3 -m py_compile app.py model.py preferences.py credentials.py quota.py file_browser.py transfer.py diagnostics.py background.py
 sh build_deb.sh
-sudo apt install ./dist/zterm_0.2.13_all.deb
+sudo apt install ./dist/wterm_0.2.14_all.deb
 ```
 
-默认版本取自源码中的 `VERSION` 文件，也可通过 `sh build_deb.sh 0.2.13` 显式指定版本。
-“设置 → 常规 → 关于 zTerm”显示当前运行版本；deb 中的显示版本与打包时指定的版本一致。安装包为 `Architecture: all`，
+默认版本取自源码中的 `VERSION` 文件，也可通过 `sh build_deb.sh 0.2.14` 显式指定版本。
+“设置 → 常规 → 关于 wTerm”显示当前运行版本；deb 中的显示版本与打包时指定的版本一致。安装包为 `Architecture: all`，
 包含 Python 源码、桌面入口和图标，运行依赖由 apt 安装。
-系统版启动命令为 `/usr/bin/zterm`，程序放在 `/usr/share/ssh-workbench/`，
-文档放在 `/usr/share/doc/zterm/`，继续使用原有用户配置。
+系统版启动命令为 `/usr/bin/wterm`，程序放在 `/usr/share/wterm/`，
+文档放在 `/usr/share/doc/wterm/`，继续使用原有用户配置。
 
 如果此前运行过 `install.sh`，用户级启动器和桌面入口仍优先于系统版；
-可先通过 `/usr/bin/zterm` 明确启动 deb 版。安装包不会删除用户级安装。
-卸载系统版使用 `sudo apt remove zterm`，用户配置保留。
-用户级安装可删除对应的 `~/.local/bin/zterm` 和 `~/.local/bin/ssh-workbench`、上述应用数据目录，
-以及用户数据目录下的 `applications/local.ssh.Workbench.desktop` 和
-`icons/hicolor/scalable/apps/local.ssh.Workbench.svg`；保留配置目录即可保留设置。
+可先通过 `/usr/bin/wterm` 明确启动 deb 版。安装包不会删除用户级安装。
+卸载系统版使用 `sudo apt remove wterm`，用户配置保留。
+用户级安装可删除 `~/.local/bin/wterm`、上述应用数据目录，
+以及用户数据目录下的 `applications/local.wterm.App.desktop` 和
+`icons/hicolor/scalable/apps/local.wterm.App.svg`；保留配置目录即可保留设置。
 
 ## 会话活动标题
 
@@ -141,9 +142,9 @@ sudo apt install ./dist/zterm_0.2.13_all.deb
 标题栏使用主题色透明背景。未勾选时终端保持自己的背景色，仍可调整背景透明度。
 毛玻璃只模糊所选图片，不会实时模糊窗口后方的桌面；桌面透视需要窗口合成器支持。
 
-附带浅色 `zterm-mist-light.png` 和深色 `zterm-mist-dark.png` 两张背景图，不会自动替换现有背景。
-deb 安装后位于 `/usr/share/ssh-workbench/backgrounds/`，用户级安装位于
-`${XDG_DATA_HOME:-~/.local/share}/ssh-workbench/backgrounds/`，源码中位于 `backgrounds/`。
+附带浅色 `wterm-mist-light.png` 和深色 `wterm-mist-dark.png` 两张背景图，不会自动替换现有背景。
+deb 安装后位于 `/usr/share/wterm/backgrounds/`，用户级安装位于
+`${XDG_DATA_HOME:-~/.local/share}/wterm/backgrounds/`，源码中位于 `backgrounds/`。
 在背景效果页选择相应图片即可使用；目录内的 `generation-prompts.json` 记录 AI 生成提示词。
 
 图片在后台读取和模糊，最大接受 4000 万像素，绘制缓存最长边为 2560 像素；动画图片只读取首帧。
@@ -170,20 +171,20 @@ deb 安装后位于 `/usr/share/ssh-workbench/backgrounds/`，用户级安装位
 传输目标固定为创建任务时的服务器和路径，后续切换页面不会改变它。
 关闭应用会提示取消未完成任务；任务历史不跨重启保存。有未完成任务时需先处理再移除服务器。
 
-连接复用 OpenSSH 的 SSH 配置、密钥、agent、跳板机和 zTerm 钥匙环认证，通过独立 SFTP 子进程工作。
+连接复用 OpenSSH 的 SSH 配置、密钥、agent、跳板机和 wTerm 钥匙环认证，通过独立 SFTP 子进程工作。
 未知主机需确认，主机密钥不匹配时拒绝连接。服务器必须启用 SFTP 子系统。
 每次目录读取/任务建立独立连接；无密钥、agent 或已保存密码时，可能重复提示登录。
-文件先写同目录 `.zterm-*.part`，成功后再完成替换；远端覆盖要求支持 OpenSSH `posix-rename` 扩展。
+文件先写同目录 `.wterm-*.part`，成功后再完成替换；远端覆盖要求支持 OpenSSH `posix-rename` 扩展。
 取消或断网可能留下远端临时文件，任务悬停详情显示路径；重试会重新传输。
 首版不支持续传/目录同步、不跟随符号链接，仅删除文件或空目录，不递归删除非空目录。
 
 ## 诊断日志
 
-启动时自动写入 `${XDG_STATE_HOME:-~/.local/state}/zterm/zterm.log`；
+启动时自动写入 `${XDG_STATE_HOME:-~/.local/state}/wterm/wterm.log`；
 “设置 → 常规 → 诊断日志”显示当前日志路径和进程 PID。默认 INFO，需详细连接阶段记录时：
 
 ```sh
-ZTERM_LOG_LEVEL=DEBUG zterm
+WTERM_LOG_LEVEL=DEBUG wterm
 ```
 
 日志记录对话框打开/确认/关闭、文件任务编号/状态/字节数、连接进程和异常栈位置，
@@ -222,7 +223,7 @@ GDK_BACKEND=x11 xvfb-run -a /usr/bin/python3 test_file_browser.py
 GDK_BACKEND=x11 xvfb-run -a /usr/bin/python3 test_background.py
 ```
 
-测试涵盖独立服务器表单、右键编辑、侧栏排序持久化、旧配置兼容、密码保留/替换/清除及失败回滚、
+测试涵盖独立服务器表单、右键编辑/复制/移除、鼠标选中自动复制与左键单击粘贴、侧栏排序持久化、旧配置兼容、密码保留/替换/清除及失败回滚、
 异步保存期间的关闭/删除/重名处理、旧账号额度结果丢弃、askpass 目标匹配、SSH 用户/IP/端口覆盖、
 配置保存、PTY 输入输出、会话切换和回收、外观保存恢复，
 以及 30 套主题的实际 ANSI/前景/背景色块渲染、旧主题配置迁移、界面主题预览/保存/窗口隔离、标签布局/排序/溢出滚动、重排编号与 Alt 快捷键对应和统一底栏状态/重连。

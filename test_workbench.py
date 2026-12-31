@@ -149,6 +149,19 @@ class ModelTests(unittest.TestCase):
                 self.assertEqual(store.load(), dict(custom, **BACKGROUND_DEFAULTS,
                                                    theme=new, interface_theme="follow-terminal"))
 
+    def test_bundled_backgrounds_follow_their_new_file_names(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = AppearanceStore(Path(directory) / "appearance.json")
+            before = json.dumps({"theme": "ubuntu-default", "font": "Monospace 12", "foreground": "#ffffff",
+                                 "background": "#000000", "cursor": "#ffffff",
+                                 "background_image": "/usr/share/old/backgrounds/zterm-mist-dark.png"})
+            store.path.write_text(before)
+            self.assertEqual(store.load()["background_image"], "/usr/share/old/backgrounds/wterm-mist-dark.png")
+            self.assertEqual(store.path.read_text(), before, "Reading must not rewrite configuration")
+            own = "/home/user/Pictures/zterm-mist-light.png"
+            store.save(dict(store.load(), background_image=own))
+            self.assertEqual(store.load()["background_image"], own, "Only bundled names are remapped")
+
     def test_appearance_roundtrip_is_independent_of_servers(self):
         with tempfile.TemporaryDirectory() as directory:
             aliases = AliasStore(Path(directory) / "servers.json")
@@ -499,42 +512,127 @@ class TerminalTests(unittest.TestCase):
             finally:
                 window.destroy()
 
-    def test_sidebar_has_persistent_add_edit_duplicate_buttons(self):
+    def test_sidebar_add_button_and_context_menu_actions(self):
         from unittest.mock import patch
         from app import Window, Gtk
 
         with tempfile.TemporaryDirectory() as directory:
             store = AliasStore(Path(directory) / "servers.json")
-            store.save(["server-a"], {"server-a": {"name": "开发服务器", "host": "192.0.2.10",
-                                                    "username": "zhouyawei", "port": 22,
-                                                    "password_saved": False}})
+            store.save(["server-a", "server-b"], {
+                "server-a": {"name": "开发服务器 A", "host": "192.0.2.10", "username": "zhouyawei",
+                             "port": 22, "password_saved": False},
+                "server-b": {"name": "开发服务器 B", "host": "192.0.2.11", "username": "zhouyawei",
+                             "port": 22, "password_saved": False}})
             window = Window(store=store, enable_quota=False,
                             command_factory=lambda _: ["/bin/cat"])
+            window.confirm = lambda *args: True
             try:
-                # 侧栏底部的“添加服务器”始终可见，且不再出现在“设置”菜单中。
+                # 侧栏只保留底部“添加服务器”按钮，且设置按钮位于标题栏。
                 pump_until(lambda: window.add_server_button.get_mapped())
                 self.assertTrue(window.add_server_button.get_visible())
                 self.assertIs(window.settings_button.get_parent(), window.header)
                 with patch.object(window, "add_dialog") as add:
                     window.add_server_button.clicked()
                     add.assert_called_once_with()
-                # 未选中服务器时，编辑/复制/移除都不可用。
-                self.assertFalse(window.edit_button.get_sensitive())
-                self.assertFalse(window.duplicate_button.get_sensitive())
-                self.assertFalse(window.remove_button.get_sensitive())
-                # 选中服务器后点亮，点击分别触发对应动作。
+                # 编辑/复制/移除不再有侧栏按钮，只在服务器右键菜单中提供。
+                self.assertFalse(any(getattr(window, name, None) for name in
+                                     ("edit_button", "duplicate_button", "remove_button")))
+                labels = [item.get_label() for item in window.server_context_menu("server-a").get_children()]
+                self.assertIn("编辑服务器", labels)
+                self.assertIn("复制服务器", labels)
+                self.assertIn("移除服务器", labels)
+                # 菜单作用于被右键的服务器，而不是当前选中的服务器。
                 window.server_list.select_row(window.rows["server-a"])
-                self.assertTrue(window.edit_button.get_sensitive())
-                self.assertTrue(window.duplicate_button.get_sensitive())
-                self.assertTrue(window.remove_button.get_sensitive())
+                pump_until(lambda: window.current_session().alive)
                 with patch.object(window, "edit_dialog") as edit:
-                    window.edit_button.clicked()
-                    edit.assert_called_once_with("server-a")
-                # 本地终端行没有可编辑/复制的名字。
+                    next(item for item in window.server_context_menu("server-b").get_children()
+                         if item.get_label() == "编辑服务器").activate()
+                    edit.assert_called_once_with("server-b")
+                with patch.object(window, "duplicate_alias") as duplicate:
+                    next(item for item in window.server_context_menu("server-b").get_children()
+                         if item.get_label() == "复制服务器").activate()
+                    duplicate.assert_called_once_with("server-b")
+                session = window.current_session()
+                next(item for item in window.server_context_menu("server-b").get_children()
+                     if item.get_label() == "移除服务器").activate()
+                self.assertEqual(window.aliases, ["server-a"])
+                self.assertEqual(store.load(), ["server-a"])
+                self.assertNotIn("server-b", window.rows)
+                self.assertIs(window.server_list.get_selected_row(), window.rows["server-a"])
+                self.assertEqual(window.current, "server-a")
+                self.assertIs(window.current_session(), session)
+                self.assertTrue(session.alive)
+                # 移除当前选中的服务器回到欢迎页。
+                next(item for item in window.server_context_menu("server-a").get_children()
+                     if item.get_label() == "移除服务器").activate()
+                self.assertEqual(window.aliases, [])
+                self.assertIsNone(window.current)
+                self.assertIsNone(window.server_list.get_selected_row())
+                self.assertEqual(window.stack.get_visible_child_name(), "welcome")
+                self.assertEqual(window.connection_label.get_text(), "未选择服务器")
+            finally:
+                window.destroy()
+
+    def test_mouse_selection_copies_left_click_pastes_right_click_menu(self):
+        from app import Window
+        from gi.repository import Gdk, Gtk, Vte
+
+        def click(terminal, button, released, x=10, y=10):
+            event = Gdk.Event.new(Gdk.EventType.BUTTON_RELEASE if released else Gdk.EventType.BUTTON_PRESS)
+            event.button = button
+            event.x, event.y = float(x), float(y)
+            event.window = terminal.get_window()
+            return event
+
+        def output(terminal):
+            return terminal.get_text_format(Vte.Format.TEXT)
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = AliasStore(Path(directory) / "servers.json")
+            window = Window(enable_quota=False, store=store, command_factory=lambda _: ["/bin/cat"])
+            try:
                 window.server_list.select_row(window.rows[""])
-                self.assertFalse(window.edit_button.get_sensitive())
-                self.assertFalse(window.duplicate_button.get_sensitive())
-                self.assertFalse(window.remove_button.get_sensitive())
+                session = window.current_session()
+                pump_until(lambda: session.alive)
+                terminal = session.terminal
+                clipboard = terminal.get_clipboard(Gdk.SELECTION_CLIPBOARD)
+                clipboard.set_text("stale", -1)
+                terminal.feed(b"SELECTED\r\n")
+                pump_until(lambda: "SELECTED" in output(terminal))
+                menus = lambda: [top for top in Gtk.Window.list_toplevels() if top.get_visible()]
+                # 单击不复制；左键单击后稍候才粘贴，以便被双击取消。
+                terminal.emit("button-press-event", click(terminal, 1, False))
+                terminal.emit("button-release-event", click(terminal, 1, True))
+                pump_until(lambda: session.paste_timer is not None)
+                self.assertEqual(clipboard.wait_for_text(), "stale")
+                # 双击选词：第二下按下取消第一下排队的粘贴。
+                terminal.emit("button-press-event", click(terminal, 1, False))
+                self.assertIsNone(session.paste_timer)
+                # 拖动后松开（位置变化）不视为单击，不粘贴。
+                terminal.emit("button-press-event", click(terminal, 1, False))
+                terminal.emit("button-release-event", click(terminal, 1, True, x=80, y=80))
+                self.assertIsNone(session.paste_timer)
+                # 按下左键会清除选区；拖选在按下与松开之间建立选区，松开时自动复制到剪贴板
+                # （VTE 0.76 只能整体全选来模拟选区）。
+                terminal.emit("button-press-event", click(terminal, 1, False))
+                self.assertFalse(terminal.get_has_selection())
+                terminal.select_all()
+                self.assertTrue(terminal.get_has_selection())
+                terminal.emit("button-release-event", click(terminal, 1, True))
+                self.assertEqual(clipboard.wait_for_text().strip(), "SELECTED")
+                self.assertIsNone(session.paste_timer)
+                # 右键始终弹出“复制 / 粘贴 / 全选”菜单，不直接粘贴。
+                for selected in (True, False):
+                    if not selected:
+                        terminal.unselect_all()
+                    before = len(menus())
+                    self.assertTrue(terminal.emit("button-press-event", click(terminal, 3, False)))
+                    pump_until(lambda: len(menus()) > before)
+                    self.assertEqual(output(terminal).count("SELECTED"), 1)
+                # 空白处左键单击：双击间隔过后粘贴剪贴板内容。
+                terminal.emit("button-press-event", click(terminal, 1, False))
+                terminal.emit("button-release-event", click(terminal, 1, True))
+                pump_until(lambda: output(terminal).count("SELECTED") >= 2)
             finally:
                 window.destroy()
 
@@ -565,7 +663,7 @@ class TerminalTests(unittest.TestCase):
                 self.assertEqual(copy["credential_id"], new_id)
                 self.assertIn(new_id, window.rows)
                 self.assertEqual(window.rows[new_id].alias, new_id)
-                lookup.assert_called_once_with("server-a")
+                lookup.assert_called_once_with("server-a", name="原服务器")
                 save.assert_called_once_with(new_id, "原服务器 副本", "test-only-password")
             finally:
                 window.destroy()
@@ -1100,8 +1198,8 @@ class TerminalTests(unittest.TestCase):
                     session.terminal.feed_child((title + "\n").encode())
                     pump_until(lambda: session.activity_title == title)
 
-                send_title(first, "~/workspace/zterm")
-                self.assertEqual(first.tab_label.get_text(), "[1] ~/workspace/zterm")
+                send_title(first, "~/workspace/wterm")
+                self.assertEqual(first.tab_label.get_text(), "[1] ~/workspace/wterm")
                 self.assertEqual(window.header.get_title(), "dev-server")
                 self.assertIs(window.current_session(), second)
                 for title in ("~/workspace/codex", "vim codex.py", "mycodex", "codex-helper"):
@@ -1125,7 +1223,7 @@ class TerminalTests(unittest.TestCase):
                 # Preview uses only synthetic titles and a local test PTY.
                 pixbuf = Gdk.pixbuf_get_from_window(window.get_window(), 0, 0,
                                                    window.get_allocated_width(), window.get_allocated_height())
-                pixbuf.savev("/tmp/zterm-activity-tabs.png", "png", [], [])
+                pixbuf.savev("/tmp/wterm-activity-tabs.png", "png", [], [])
                 group.reorder_child(first, 1)
                 self.assertEqual(first.tab_label.get_text(), "[2] [CODEX] " + title)
                 self.assertEqual(second.tab_label.get_text(), "[1] vim app.py")
@@ -1199,12 +1297,12 @@ class TerminalTests(unittest.TestCase):
                 group.reorder_child(fourth, 0)
                 assert_positions([fourth, third, first])
                 self.assertEqual(fourth.tab_label.get_text(), "[1] cat · 已结束")
-                window.command_factory = lambda _: ["/zterm-test-nonexistent-executable"]
+                window.command_factory = lambda _: ["/wterm-test-nonexistent-executable"]
                 failed = window.new_session()
                 pump_until(lambda: not failed.active)
                 group.reorder_child(failed, 1)
                 assert_positions([fourth, failed, third, first])
-                self.assertEqual(failed.tab_label.get_text(), "[2] zterm-test-nonexistent-executable · 失败")
+                self.assertEqual(failed.tab_label.get_text(), "[2] wterm-test-nonexistent-executable · 失败")
             finally:
                 window.close_window()
                 window.destroy()
@@ -1812,7 +1910,8 @@ class TerminalTests(unittest.TestCase):
                     action.assert_called_once_with()
                 window.server_list.select_row(window.rows["dev-server"])
                 with patch.object(window, "edit_dialog") as edit:
-                    window.edit_button.clicked()
+                    next(item for item in window.server_context_menu("dev-server").get_children()
+                         if item.get_label() == "编辑服务器").activate()
                     edit.assert_called_once_with("dev-server")
                 first = window.groups["dev-server"].get_nth_page(0)
                 pump_until(lambda: first.alive and "READY" in output(first))
@@ -1908,7 +2007,7 @@ class TerminalTests(unittest.TestCase):
                 pump_until(lambda: not Path(f"/proc/{remote_pid}").exists())
                 self.assertEqual(store.load(), ["dev-server"])
                 self.assertNotIn("build-server", window.groups)
-                self.assertEqual(window.header.get_title(), "zTermPy")
+                self.assertEqual(window.header.get_title(), "wTerm")
                 self.assertIn("选择服务器", window.quota_label.get_text())
                 self.assertEqual(window.connection_label.get_text(), "未选择服务器")
                 self.assertFalse(window.reconnect.get_visible())
@@ -2015,7 +2114,7 @@ class TerminalTests(unittest.TestCase):
 
         register_icons()
         theme = Gtk.IconTheme.get_default()
-        svgs = sorted((ICONS_DIR / "hicolor/scalable/actions").glob("zterm-*-symbolic.svg"))
+        svgs = sorted((ICONS_DIR / "hicolor/scalable/actions").glob("wterm-*-symbolic.svg"))
         self.assertGreaterEqual(len(svgs), 24)
         tint = Gdk.RGBA()
         tint.parse("#e95420")

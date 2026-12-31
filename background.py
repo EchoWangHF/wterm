@@ -14,7 +14,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 
 from model import interface_colors
 
-LOG = logging.getLogger("zterm.background")
+LOG = logging.getLogger("wterm.background")
 
 
 def enabled(settings):

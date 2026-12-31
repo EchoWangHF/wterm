@@ -24,7 +24,7 @@ def wait_for(predicate, timeout=8):
 
 class TransferTests(unittest.TestCase):
     def setUp(self):
-        self.directory = tempfile.TemporaryDirectory(prefix="zterm-sftp-test-")
+        self.directory = tempfile.TemporaryDirectory(prefix="wterm-sftp-test-")
         self.root = Path(self.directory.name)
         self.remote = self.root / "remote files"
         self.remote.mkdir()
@@ -79,8 +79,8 @@ class TransferTests(unittest.TestCase):
         self.assertEqual((self.local / "download/.hidden").read_bytes(), b"")
         self.assertEqual((self.local / "download/data ' ;$.bin").read_bytes(),
                          (source / "data ' ;$.bin").read_bytes())
-        self.assertEqual(list(self.remote.rglob(".zterm-*.part")), [])
-        self.assertEqual(list(self.local.rglob(".zterm-*.part")), [])
+        self.assertEqual(list(self.remote.rglob(".wterm-*.part")), [])
+        self.assertEqual(list(self.local.rglob(".wterm-*.part")), [])
 
     def test_conflict_preserves_original_and_overwrite_is_explicit(self):
         source = self.local / "file"
@@ -149,7 +149,7 @@ class TransferTests(unittest.TestCase):
         self.assertEqual((self.remote / "large").read_text(), "keep original")
         self.assertGreater(job.done, 0)
         if job.partial:
-            self.assertTrue(Path(job.partial).name.startswith(".zterm-"))
+            self.assertTrue(Path(job.partial).name.startswith(".wterm-"))
 
     def test_cancel_download_cleans_local_partial(self):
         remote = self.remote / "large"
@@ -164,7 +164,7 @@ class TransferTests(unittest.TestCase):
         job = self.job("download", remote, self.local / "large")
         self.assertEqual(job.state, "cancelled")
         self.assertFalse((self.local / "large").exists())
-        self.assertEqual(list(self.local.glob(".zterm-*.part")), [])
+        self.assertEqual(list(self.local.glob(".wterm-*.part")), [])
 
     def test_directory_actions_do_not_overwrite_or_recursively_delete(self):
         directory = self.remote / "new"
@@ -194,7 +194,7 @@ class TransferTests(unittest.TestCase):
         profile = dict(name="server", host="192.0.2.1", username="test", port=2222,
                        password_saved=True, credential_id="test-key")
         endpoint = endpoint_for("server-id", profile)
-        self.assertEqual(dict(endpoint.environment)["ZTERM_SERVER_ID"], "test-key")
+        self.assertEqual(dict(endpoint.environment)["WTERM_SERVER_ID"], "test-key")
         profile["host"] = "192.0.2.2"
         self.assertNotIn("192.0.2.2", endpoint.argv)
         config = self.root / "ssh_config"
@@ -216,7 +216,7 @@ class TransferTests(unittest.TestCase):
 class SSHTransportTests(unittest.TestCase):
     def test_openssh_login_transfer_and_changed_host_key_rejection(self):
         # sshd StrictModes rejects an authorized_keys path below world-writable /tmp.
-        with tempfile.TemporaryDirectory(prefix=".zterm-ssh-test-", dir=Path.home()) as directory:
+        with tempfile.TemporaryDirectory(prefix=".wterm-ssh-test-", dir=Path.home()) as directory:
             root = Path(directory)
             for name in ("host", "client", "wrong-host"):
                 subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "",

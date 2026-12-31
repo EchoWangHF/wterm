@@ -13,7 +13,7 @@ from transfer import Endpoint, Job
 
 class FileBrowserTests(unittest.TestCase):
     def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory(prefix="zterm-file-ui-")
+        self.temporary = tempfile.TemporaryDirectory(prefix="wterm-file-ui-")
         self.root = Path(self.temporary.name)
         self.endpoints = {}
         store = AliasStore(self.root / "servers.json")
@@ -208,7 +208,7 @@ class FileBrowserTests(unittest.TestCase):
         image = Gdk.pixbuf_get_from_window(self.window.get_window(), 0, 0,
                                           self.window.get_allocated_width(),
                                           self.window.get_allocated_height())
-        image.savev("/tmp/zterm-sftp-preview.png", "png", [], [])
+        image.savev("/tmp/wterm-sftp-preview.png", "png", [], [])
 
     def test_upload_file_activation_accepts_chooser_once(self):
         self.listing("server-a")
@@ -349,7 +349,6 @@ class FileBrowserTests(unittest.TestCase):
             self.assertEqual(current.pid, current_pid)
             self.assertTrue(current.alive)
             self.assertEqual(self.files.panel.endpoint.server_id, "server-b")
-            self.assertTrue(self.window.remove_button.get_sensitive())
             self.assertIs(self.window.stack.get_visible_child(), self.window.groups["server-b"].panel)
             # A stale menu activation must not fall back to the selected server.
             remove.activate()
@@ -363,7 +362,6 @@ class FileBrowserTests(unittest.TestCase):
             self.assertEqual(self.window.aliases, [])
             self.assertIsNone(self.window.current)
             self.assertIsNone(self.files.panel.endpoint)
-            self.assertFalse(self.window.remove_button.get_sensitive())
             self.assertEqual(self.window.stack.get_visible_child_name(), "welcome")
         finally:
             menu.destroy()

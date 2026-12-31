@@ -24,7 +24,7 @@ import threading
 import diagnostics
 
 path = diagnostics.setup_logging()
-assert path == Path(os.environ['XDG_STATE_HOME']) / 'ztermpy/ztermpy.log'
+assert path == Path(os.environ['XDG_STATE_HOME']) / 'wterm/wterm.log'
 assert diagnostics.get_log_path() == path
 assert diagnostics.setup_logging() == path
 assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
@@ -59,8 +59,8 @@ handler.doRollover()
 diagnostics.LOGGER.info('after rotation')
 handler.flush()
 assert stat.S_IMODE(path.stat().st_mode) == 0o600
-assert stat.S_IMODE(path.with_name('ztermpy.log.1').stat().st_mode) == 0o600
-combined = path.read_text() + path.with_name('ztermpy.log.1').read_text()
+assert stat.S_IMODE(path.with_name('wterm.log.1').stat().st_mode) == 0o600
+combined = path.read_text() + path.with_name('wterm.log.1').read_text()
 assert 'Unhandled exception: ValueError' in combined
 assert 'Toolkit domain=Gtk' in combined and 'level=16' in combined
 assert 'diagnostic test warning' not in combined
@@ -68,7 +68,7 @@ assert 'Unhandled thread exception: ValueError' in combined
 assert 'secret=DO_NOT_LOG' not in combined
 """
         with tempfile.TemporaryDirectory() as state_home:
-            env = dict(os.environ, XDG_STATE_HOME=state_home, ZTERM_LOG_LEVEL="DEBUG")
+            env = dict(os.environ, XDG_STATE_HOME=state_home, WTERM_LOG_LEVEL="DEBUG")
             result = subprocess.run(
                 [sys.executable, "-c", script],
                 env=env,

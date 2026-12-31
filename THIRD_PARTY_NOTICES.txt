@@ -1,4 +1,4 @@
-zTerm
+wTerm
 Copyright (c) 2026 zhou411X
 SPDX-License-Identifier: GPL-3.0-only
 Full license: LICENSE

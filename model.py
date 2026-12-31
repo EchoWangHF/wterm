@@ -480,6 +480,9 @@ def interface_colors(settings):
             "selection": blend_colors(background, accent, 0.24)}
 
 
+# Bundled backgrounds shipped under these names before the application was renamed.
+RENAMED_BACKGROUNDS = {"zterm-mist-light.png": "wterm-mist-light.png",
+                       "zterm-mist-dark.png": "wterm-mist-dark.png"}
 BACKGROUND_DEFAULTS = {"background_opacity": 1.0, "background_image": "",
                        "background_image_opacity": 0.25, "background_blur": 0,
                        "background_on_terminal": False}
@@ -524,6 +527,10 @@ class AppearanceStore:
             for key, previous in zip(("foreground", "background", "cursor"), previous_colors):
                 if data[key].lower() == previous:
                     data[key] = THEMES[theme][key]
+        # Bundled backgrounds were renamed with the application; keep the saved choice working.
+        image = Path(effects["background_image"])
+        if image.parent.name == "backgrounds" and image.name in RENAMED_BACKGROUNDS:
+            effects["background_image"] = str(image.with_name(RENAMED_BACKGROUNDS[image.name]))
         return dict(data, **effects, interface_theme=data.get("interface_theme", "follow-terminal"))
 
     def load(self):

@@ -114,8 +114,8 @@ class QuotaTests(unittest.TestCase):
             self.assertIn("-oStrictHostKeyChecking=yes", command)
             self.assertNotIn("-oBatchMode=yes", command)
             env = run.call_args.kwargs["env"]
-            self.assertEqual(env["ZTERM_SERVER_ID"], "server-one")
-            self.assertEqual(env["ZTERM_SSH_BACKGROUND"], "1")
+            self.assertEqual(env["WTERM_SERVER_ID"], "server-one")
+            self.assertEqual(env["WTERM_SSH_BACKGROUND"], "1")
 
 
 

@@ -27,7 +27,7 @@ def pixel(widget, x=30, y=90):
 
 class BackgroundTests(unittest.TestCase):
     def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory(prefix="zterm-background-")
+        self.temporary = tempfile.TemporaryDirectory(prefix="wterm-background-")
         self.root = Path(self.temporary.name)
         self.path = self.root / 'wallpaper "中文".png'
         Image.new("RGB", (120, 120), (240, 80, 40)).save(self.path)
@@ -144,12 +144,12 @@ class BackgroundTests(unittest.TestCase):
         dialog = AppearanceDialog(self.window)
         dialog.interface_theme.set_active_id("system")
         dialog.effects["background_opacity"].set_value(60)
-        self.assertTrue(self.window.get_style_context().has_class("zterm-backdrop"))
-        self.assertFalse(dialog.get_style_context().has_class("zterm-backdrop"))
+        self.assertTrue(self.window.get_style_context().has_class("wterm-backdrop"))
+        self.assertFalse(dialog.get_style_context().has_class("wterm-backdrop"))
         header = self.window.header.get_style_context().get_background_color(Gtk.StateFlags.NORMAL)
         self.assertAlmostEqual(header.alpha, 0.6, places=2)
         dialog.response(Gtk.ResponseType.CANCEL)
-        self.assertFalse(self.window.get_style_context().has_class("zterm-backdrop"))
+        self.assertFalse(self.window.get_style_context().has_class("wterm-backdrop"))
         self.assertEqual(self.window.background_settings, BACKGROUND_DEFAULTS)
 
     def test_blur_bounds_and_worker_discards_stale_results(self):

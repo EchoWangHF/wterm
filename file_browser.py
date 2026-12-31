@@ -13,7 +13,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk, Pango
 
 from transfer import TransferManager, endpoint_for, entry_name
 
-LOG = logging.getLogger("zterm.files")
+LOG = logging.getLogger("wterm.files")
 
 
 def size_text(value):
@@ -49,11 +49,11 @@ class FilePanel(Gtk.Box):
         self.server_label.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
         self.pack_start(self.server_label, False, False, 0)
         navigation = Gtk.Box(spacing=4)
-        navigation.pack_start(action_button("", self.parent_directory, "zterm-arrow-up-symbolic", "上级目录"), False, False, 0)
+        navigation.pack_start(action_button("", self.parent_directory, "wterm-arrow-up-symbolic", "上级目录"), False, False, 0)
         self.path = Gtk.Entry(placeholder_text="远端目录（首次进入登录目录）")
         self.path.connect("activate", lambda *_: self.load(self.path.get_text() or "."))
         navigation.pack_start(self.path, True, True, 0)
-        navigation.pack_end(action_button("刷新", self.refresh, "zterm-refresh-symbolic", "刷新目录"), False, False, 0)
+        navigation.pack_end(action_button("刷新", self.refresh, "wterm-refresh-symbolic", "刷新目录"), False, False, 0)
         self.pack_start(navigation, False, False, 0)
         self.rows = Gtk.ListStore(str, str, str, str, int)
         self.tree = Gtk.TreeView(model=self.rows)
@@ -78,16 +78,16 @@ class FilePanel(Gtk.Box):
         self.pack_start(scroll, True, True, 0)
         self.tools = Gtk.Box(spacing=4)
         for label, icon_name, callback in (
-                ("上传", "zterm-upload-symbolic", self.upload_files),
-                ("上传目录", "zterm-folder-up-symbolic", self.upload_directory),
-                ("下载", "zterm-download-symbolic", self.download)):
+                ("上传", "wterm-upload-symbolic", self.upload_files),
+                ("上传目录", "wterm-folder-up-symbolic", self.upload_directory),
+                ("下载", "wterm-download-symbolic", self.download)):
             self.tools.pack_start(action_button(label, callback, icon_name), True, True, 0)
         self.pack_start(self.tools, False, False, 0)
         self.edit_tools = Gtk.Box(spacing=4)
         for label, icon_name, callback in (
-                ("新建目录", "zterm-folder-plus-symbolic", self.mkdir),
-                ("重命名", "zterm-pencil-symbolic", self.rename),
-                ("删除", "zterm-trash-symbolic", self.delete)):
+                ("新建目录", "wterm-folder-plus-symbolic", self.mkdir),
+                ("重命名", "wterm-pencil-symbolic", self.rename),
+                ("删除", "wterm-trash-symbolic", self.delete)):
             self.edit_tools.pack_start(action_button(label, callback, icon_name), True, True, 0)
         self.pack_start(self.edit_tools, False, False, 0)
         self.status = Gtk.Label(label="选择远程服务器后浏览文件。", xalign=0, wrap=True,
@@ -151,8 +151,8 @@ class FilePanel(Gtk.Box):
             self.path.set_text(self.location)
             self.rows.clear()
             for name, mode, size, modified in entries:
-                icon = ("zterm-folder-symbolic" if stat.S_ISDIR(mode) else
-                        "zterm-link-symbolic" if stat.S_ISLNK(mode) else "zterm-file-text-symbolic")
+                icon = ("wterm-folder-symbolic" if stat.S_ISDIR(mode) else
+                        "wterm-link-symbolic" if stat.S_ISLNK(mode) else "wterm-file-text-symbolic")
                 self.rows.append([icon, name, "—" if stat.S_ISDIR(mode) else size_text(size),
                                   datetime.fromtimestamp(modified).strftime("%m-%d %H:%M"), mode])
             self.status.set_text(f"{len(entries)} 项 · 点“上传”后双击文件即可上传，也可拖入")

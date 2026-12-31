@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""zTerm — a GTK/VTE terminal with per-server session tabs."""
+"""wTerm — a GTK/VTE terminal with per-server session tabs."""
 
 import math
 import logging
@@ -34,7 +34,7 @@ import diagnostics
 from file_browser import FileTransfers
 from quota import fetch as fetch_quota, display as display_quota
 
-LOG = logging.getLogger("zterm.app")
+LOG = logging.getLogger("wterm.app")
 APP_VERSION = Path(__file__).with_name("VERSION").read_text(encoding="utf-8").strip()
 ICONS_DIR = Path(__file__).with_name("icons")
 SIDEBAR_RAIL_WIDTH = 0
@@ -91,7 +91,7 @@ class InterfaceStyle:
 
     def __init__(self, window):
         self.window = window
-        self.css_class = f"zterm-ui-{id(self)}"
+        self.css_class = f"wterm-ui-{id(self)}"
         self.provider = Gtk.CssProvider()
         self.screen = window.get_screen()
         Gtk.StyleContext.add_provider_for_screen(
@@ -109,9 +109,9 @@ class InterfaceStyle:
         colors = interface_colors(settings)
         effects = background_enabled(settings)
         if effects:
-            self.window.get_style_context().add_class("zterm-backdrop")
+            self.window.get_style_context().add_class("wterm-backdrop")
         else:
-            self.window.get_style_context().remove_class("zterm-backdrop")
+            self.window.get_style_context().remove_class("wterm-backdrop")
         if colors is None and not effects:
             self.provider.load_from_data(b"")
             return
@@ -256,18 +256,18 @@ class InterfaceStyle:
             selection = colors["selection"] if colors else "@theme_selected_bg_color"
             opacity = settings.get("background_opacity", 1)
             css += """
-                window@scope.zterm-backdrop { background: transparent; }
-                @scope.zterm-backdrop list, @scope.zterm-backdrop viewport,
-                @scope.zterm-backdrop notebook, @scope.zterm-backdrop stack,
-                @scope.zterm-backdrop treeview.view,
-                @scope.zterm-backdrop .workspace-sidebar,
-                @scope.zterm-backdrop .workspace-status,
-                @scope.zterm-backdrop .workspace-tabs { background: transparent; }
-                @scope.zterm-backdrop headerbar { background: alpha(SURFACE, OPACITY); }
-                @scope.zterm-backdrop .session-tab { background: alpha(SURFACE, 0.35); }
-                @scope.zterm-backdrop treeview.view:selected,
-                @scope.zterm-backdrop row:selected,
-                @scope.zterm-backdrop .session-tab.active { background: alpha(SELECTION, 0.85); }
+                window@scope.wterm-backdrop { background: transparent; }
+                @scope.wterm-backdrop list, @scope.wterm-backdrop viewport,
+                @scope.wterm-backdrop notebook, @scope.wterm-backdrop stack,
+                @scope.wterm-backdrop treeview.view,
+                @scope.wterm-backdrop .workspace-sidebar,
+                @scope.wterm-backdrop .workspace-status,
+                @scope.wterm-backdrop .workspace-tabs { background: transparent; }
+                @scope.wterm-backdrop headerbar { background: alpha(SURFACE, OPACITY); }
+                @scope.wterm-backdrop .session-tab { background: alpha(SURFACE, 0.35); }
+                @scope.wterm-backdrop treeview.view:selected,
+                @scope.wterm-backdrop row:selected,
+                @scope.wterm-backdrop .session-tab.active { background: alpha(SELECTION, 0.85); }
             """.replace("SURFACE", surface).replace("OPACITY", str(opacity)).replace("SELECTION", selection)
         self.provider.load_from_data(css.replace("@scope", "." + self.css_class).encode())
 
@@ -513,7 +513,7 @@ def _settings_row_button(icon_name, title, subtitle, callback):
     sub.set_ellipsize(Pango.EllipsizeMode.END)
     labels.pack_start(heading, False, False, 0)
     labels.pack_start(sub, False, False, 0)
-    chevron = symbolic_icon("zterm-chevron-right-symbolic", Gtk.IconSize.MENU)
+    chevron = symbolic_icon("wterm-chevron-right-symbolic", Gtk.IconSize.MENU)
     chevron.get_style_context().add_class("dim-label")
     row.pack_start(icon_box, False, False, 0)
     row.pack_start(labels, True, True, 0)
@@ -660,25 +660,25 @@ class AppearanceDialog(Gtk.Dialog):
         self.settings_stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
         general = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=12)
         general_title = Gtk.Label(xalign=0)
-        general_title.set_markup("<b>zTermPy · 终端偏好设置</b>")
+        general_title.set_markup("<b>wTerm · 终端偏好设置</b>")
         general_sub = Gtk.Label(label="管理终端滚动缓冲区、快捷键、订阅额度与诊断日志", xalign=0)
         general_sub.get_style_context().add_class("dim-label")
         general.pack_start(general_title, False, False, 0)
         general.pack_start(general_sub, False, False, 0)
         scrollback = window.preferences.get("scrollback_lines", default_preferences()["scrollback_lines"])
         for icon_name, title, subtitle, callback in (
-                ("zterm-scroll-symbolic", "终端滚动", f"设置滚动缓冲区行数（当前 {scrollback} 行）", window.show_terminal_settings),
-                ("zterm-keyboard-symbolic", "快捷键", "自定义查找、字体缩放与标签切换快捷键", window.show_shortcuts),
-                ("zterm-gauge-symbolic", "订阅额度", "配置 Codex 订阅额度显示与刷新", window.quota_settings),
-                ("zterm-file-text-symbolic", "诊断日志", "查看日志位置、进程 PID 与调试选项", window.show_diagnostics),
-                ("zterm-info-symbolic", "关于 zTermPy", f"查看当前版本 v{APP_VERSION} 与开源许可", window.show_about)):
+                ("wterm-scroll-symbolic", "终端滚动", f"设置滚动缓冲区行数（当前 {scrollback} 行）", window.show_terminal_settings),
+                ("wterm-keyboard-symbolic", "快捷键", "自定义查找、字体缩放与标签切换快捷键", window.show_shortcuts),
+                ("wterm-gauge-symbolic", "订阅额度", "配置 Codex 订阅额度显示与刷新", window.quota_settings),
+                ("wterm-file-text-symbolic", "诊断日志", "查看日志位置、进程 PID 与调试选项", window.show_diagnostics),
+                ("wterm-info-symbolic", "关于 wTerm", f"查看当前版本 v{APP_VERSION} 与开源许可", window.show_about)):
             general.pack_start(_settings_row_button(icon_name, title, subtitle, callback), False, False, 0)
 
         nav_pages = (
-            ("general", "常规", "zterm-sliders-symbolic", general),
-            ("text", "文字", "zterm-type-symbolic", text_grid),
-            ("colors", "颜色", "zterm-palette-symbolic", colors_page),
-            ("background", "背景", "zterm-image-symbolic", background_grid),
+            ("general", "常规", "wterm-sliders-symbolic", general),
+            ("text", "文字", "wterm-type-symbolic", text_grid),
+            ("colors", "颜色", "wterm-palette-symbolic", colors_page),
+            ("background", "背景", "wterm-image-symbolic", background_grid),
         )
         self.settings_sidebar = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
         self.settings_sidebar.get_style_context().add_class("settings-nav")
@@ -1135,7 +1135,7 @@ class ServerDialog(Gtk.Dialog):
                     credentials.delete_password(cleanup)
                 except Exception:
                     message = (message + "\n" if message else "") + (
-                        "钥匙环中的旧/未使用密码未能清除，可在“密码和密钥”中移除 zTerm · " +
+                        "钥匙环中的旧/未使用密码未能清除，可在“密码和密钥”中移除 wTerm · " +
                         old_profile.get("name", profile["name"]) + " 对应条目。")
                 GLib.idle_add(self.finish_save, message, committed)
             threading.Thread(target=clear_secret, daemon=True).start()
@@ -1234,6 +1234,10 @@ class Session(Gtk.Box):
         self.pending = False
         self.closed = False
         self.pid = None
+        # Mouse clicks: a drag that selects copies; a plain click pastes unless a
+        # second click (double-click selection) follows within the double-click time.
+        self.click = None
+        self.paste_timer = None
         # number is a stable drag identity; tab_title follows the page position.
         self.tab_title = f"[{number}]"
         self.tab_suffix = ""
@@ -1274,6 +1278,8 @@ class Session(Gtk.Box):
         self.terminal.connect("child-exited", self.exited)
         self.terminal.connect("window-title-changed", self.title_changed)
         self.terminal.connect("button-press-event", self.context_menu)
+        self.terminal.connect("button-press-event", self.pressed)
+        self.terminal.connect("button-release-event", self.released)
         self.show_all()
         self.start()
 
@@ -1362,8 +1368,39 @@ class Session(Gtk.Box):
         menu.popup_at_pointer(event)
         return True
 
+    def pressed(self, terminal, event):
+        if event.button == 1:
+            self.click = (event.x, event.y)
+            self.cancel_paste()
+        return False
+
+    def released(self, terminal, event):
+        # Runs after VTE's own release handler, so an empty click has no selection.
+        if event.button != 1:
+            return False
+        if terminal.get_has_selection():
+            terminal.copy_clipboard_format(Vte.Format.TEXT)
+        elif self.click and all(abs(a - b) <= 4 for a, b in zip((event.x, event.y), self.click)):
+            # Defer the paste: the release of a double-click's first click must not paste.
+            delay = Gtk.Settings.get_default().get_property("gtk-double-click-time")
+            self.paste_timer = GLib.timeout_add(delay, self.click_paste)
+        self.click = None
+        return False
+
+    def click_paste(self):
+        self.paste_timer = None
+        if not self.closed and not self.terminal.get_has_selection():
+            self.terminal.paste_clipboard()
+        return GLib.SOURCE_REMOVE
+
+    def cancel_paste(self):
+        if self.paste_timer is not None:
+            GLib.source_remove(self.paste_timer)
+            self.paste_timer = None
+
     def dispose(self):
         self.closed = True
+        self.cancel_paste()
         self.cancel.cancel()
         # Destroying the terminal releases its PTY and hangs up the child.
         self.destroy()
@@ -1419,7 +1456,7 @@ class SessionNotebook(Gtk.Notebook):
         self.panel.pack_start(self.tab_scroll, False, False, 0)
         self.panel.pack_start(self, True, True, 0)
         self.drag_target = Gtk.TargetEntry.new(
-            f"application/x-zterm-tab-{id(self)}", Gtk.TargetFlags.SAME_APP, 0)
+            f"application/x-wterm-tab-{id(self)}", Gtk.TargetFlags.SAME_APP, 0)
         self.connect("switch-page", self.page_selected)
         self.connect("page-removed", self.page_removed)
         self.connect("page-reordered", self.page_reordered)
@@ -1520,13 +1557,13 @@ class SessionNotebook(Gtk.Notebook):
 
 class Window(Gtk.ApplicationWindow):
     def __init__(self, application=None, store=None, command_factory=None, enable_quota=True):
-        super().__init__(application=application, title="zTermPy")
+        super().__init__(application=application, title="wTerm")
         visual = self.get_screen().get_rgba_visual()
         if visual:
             self.set_visual(visual)
         self.set_default_size(1120, 720)
         self.set_position(Gtk.WindowPosition.CENTER)
-        self.set_wmclass("ztermpy", "zTermPy")
+        self.set_wmclass("wterm", "wTerm")
         self.set_icon_from_file(str(Path(__file__).with_name("workbench.svg")))
         self.store = store or AliasStore()
         self.server_dialog = None
@@ -1568,31 +1605,31 @@ class Window(Gtk.ApplicationWindow):
             self.aliases = []
             self.load_error = str(error)
         self.profiles = dict(self.store.profiles)
-        header = Gtk.HeaderBar(title="zTermPy")
+        header = Gtk.HeaderBar(title="wTerm")
         self.header = header
         header.set_show_close_button(True)
         self.sidebar_toggle = Gtk.ToggleButton(active=True)
-        self.sidebar_toggle.set_image(symbolic_icon("zterm-sidebar-symbolic"))
+        self.sidebar_toggle.set_image(symbolic_icon("wterm-sidebar-symbolic"))
         self.sidebar_toggle.set_tooltip_text("收起服务器栏")
         self.sidebar_toggle.get_accessible().set_name("展开或收起服务器栏")
         header.pack_start(self.sidebar_toggle)
         self.add_button = button("", lambda _: self.new_session(), "新会话 · Ctrl+Shift+T",
-                                 icon_name="zterm-plus-symbolic")
+                                 icon_name="wterm-plus-symbolic")
         self.add_button.set_focus_on_click(False)
         self.add_button.get_accessible().set_name("新会话")
         self.add_button.set_sensitive(False)
         header.pack_start(self.add_button)
         self.settings_button = button("设置", lambda _: self.show_appearance(), "偏好设置",
-                                      icon_name="zterm-settings-symbolic")
+                                      icon_name="wterm-settings-symbolic")
         header.pack_end(self.settings_button)
         self.files_toggle = Gtk.ToggleButton()
-        self.files_toggle.set_image(symbolic_icon("zterm-folder-symbolic"))
+        self.files_toggle.set_image(symbolic_icon("wterm-folder-symbolic"))
         self.files_toggle.set_always_show_image(True)
         self.files_toggle.get_accessible().set_name("展开或收起文件栏")
         self.files_toggle.set_tooltip_text("展开文件栏（SFTP）")
         header.pack_end(self.files_toggle)
         self.search_button = button("", lambda _: self.show_terminal_search(), "搜索终端输出 · Ctrl+Shift+F",
-                                    icon_name="zterm-search-symbolic")
+                                    icon_name="wterm-search-symbolic")
         self.search_button.get_accessible().set_name("搜索终端输出")
         self.search_button.set_sensitive(False)
         header.pack_end(self.search_button)
@@ -1625,7 +1662,7 @@ class Window(Gtk.ApplicationWindow):
         self.quota_label.set_justify(Gtk.Justification.CENTER)
         self.status_bar.set_center_widget(self.quota_label)
         self.quota_refresh = button("", lambda _: self.refresh_quota(force=True), "刷新当前服务器订阅额度",
-                                    icon_name="zterm-refresh-symbolic")
+                                    icon_name="wterm-refresh-symbolic")
         self.quota_refresh.get_accessible().set_name("刷新当前服务器订阅额度")
         self.quota_refresh.set_relief(Gtk.ReliefStyle.NONE)
         self.status_bar.pack_end(self.quota_refresh, False, False, 0)
@@ -1640,7 +1677,7 @@ class Window(Gtk.ApplicationWindow):
         side.pack_start(self.search, False, False, 0)
         self.server_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
         self.server_drag_target = Gtk.TargetEntry.new(
-            f"application/x-zterm-server-{id(self)}", Gtk.TargetFlags.SAME_APP, 0)
+            f"application/x-wterm-server-{id(self)}", Gtk.TargetFlags.SAME_APP, 0)
         self.server_drag_alias = ""
         # ListBox receives pointer presses on its windowless rows.
         self.server_list.drag_source_set(
@@ -1663,17 +1700,6 @@ class Window(Gtk.ApplicationWindow):
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scroll.add(self.server_list)
         side.pack_start(scroll, True, True, 0)
-        self.remove_button = button("移除服务器", lambda _: self.remove_alias(), "移除所选服务器")
-        self.remove_button.set_sensitive(False)
-        side.pack_end(self.remove_button, False, False, 0)
-        self.duplicate_button = button("复制服务器", lambda _: self.duplicate_alias(),
-                                       "复制所选服务器及其已保存的密码")
-        self.duplicate_button.set_sensitive(False)
-        side.pack_end(self.duplicate_button, False, False, 0)
-        self.edit_button = button("编辑服务器", lambda _: self.edit_dialog(self.current),
-                                  "修改所选服务器的名称、IP、用户名、密码或端口")
-        self.edit_button.set_sensitive(False)
-        side.pack_end(self.edit_button, False, False, 0)
         self.add_server_button = button("添加服务器", lambda _: self.add_dialog(), "新增服务器")
         side.pack_end(self.add_server_button, False, False, 0)
         self.server_dock.pack_start(side, True, True, 0)
@@ -1871,10 +1897,10 @@ class Window(Gtk.ApplicationWindow):
 
     def show_about(self):
         if self.about_dialog is None:
-            dialog = Gtk.AboutDialog(title="关于 zTermPy", program_name="zTermPy",
+            dialog = Gtk.AboutDialog(title="关于 wTerm", program_name="wTerm",
                                      version=APP_VERSION, logo=self.get_icon(),
                                      comments="支持本地终端、SSH 与文件传输的终端工具（Python / GTK3 归档版）",
-                                     website="https://github.com/zhou411X/ztermpy",
+                                     website="https://github.com/EchoWangHF/wterm",
                                      transient_for=self, modal=False, destroy_with_parent=True)
             self.interface_style.attach(dialog)
             dialog.connect("response", lambda widget, *_: widget.destroy())
@@ -1889,8 +1915,8 @@ class Window(Gtk.ApplicationWindow):
                               "默认记录窗口、文件任务和异常；界面超过 10 秒无心跳会自动记录线程栈。\n"
                               "主日志最多保留 4 份，每份约 2 MiB。\n"
                               "不记录密码、终端正文或传输文件内容。\n"
-                              "详细日志可在启动前设置 ZTERM_LOG_LEVEL=DEBUG。"
-                              if path else "诊断日志尚未初始化，请从 ztermpy 启动器重新启动应用。"))
+                              "详细日志可在启动前设置 WTERM_LOG_LEVEL=DEBUG。"
+                              if path else "诊断日志尚未初始化，请从 wterm 启动器重新启动应用。"))
 
     def set_appearance(self, settings):
         LOG.info("Appearance applied theme=%s interface=%s", settings["theme"],
@@ -2116,10 +2142,6 @@ class Window(Gtk.ApplicationWindow):
         self.update_server_title()
         self.render_quota()
         self.refresh_quota()
-        server_selected = bool(row.alias)
-        self.edit_button.set_sensitive(server_selected)
-        self.duplicate_button.set_sensitive(server_selected)
-        self.remove_button.set_sensitive(server_selected)
         if row.alias not in self.groups:
             notebook = SessionNotebook()
             notebook.connect_after("switch-page", self.session_switched, row.alias)
@@ -2151,7 +2173,7 @@ class Window(Gtk.ApplicationWindow):
         return session
 
     def update_server_title(self):
-        title = "zTermPy" if self.current is None else self.display_name(self.current)
+        title = "wTerm" if self.current is None else self.display_name(self.current)
         self.header.set_title(title)
         self.set_title(title)
 
@@ -2182,7 +2204,7 @@ class Window(Gtk.ApplicationWindow):
                 except Exception:
                     if not self.quota_closed:
                         GLib.idle_add(self.info, "钥匙环条目未移除",
-                                      "请在系统“密码和密钥”中移除 zTerm · " + profile["name"] + "。")
+                                      "请在系统“密码和密钥”中移除 wTerm · " + profile["name"] + "。")
             threading.Thread(target=clear_secret, daemon=True).start()
         removing_current = alias == self.current
         if removing_current:
@@ -2200,9 +2222,6 @@ class Window(Gtk.ApplicationWindow):
             del self.groups[alias]
         if removing_current:
             self.stack.set_visible_child_name("welcome")
-            self.edit_button.set_sensitive(False)
-            self.duplicate_button.set_sensitive(False)
-            self.remove_button.set_sensitive(False)
         self.update_server_title()
         self.render_quota()
         self.render_status()
@@ -2228,7 +2247,7 @@ class Window(Gtk.ApplicationWindow):
         password_copied = False
         if profile.get("password_saved"):
             try:
-                password = credentials.lookup_password(profile.get("credential_id", alias))
+                password = credentials.lookup_password(profile.get("credential_id", alias), name=profile["name"])
             except Exception:
                 password = None
             if password is not None:
@@ -2259,14 +2278,14 @@ class Window(Gtk.ApplicationWindow):
         self.add_row(new_id)
         if profile.get("password_saved") and not password_copied:
             self.info("密码未复制", "服务器已复制，但未能读取原密码。\n"
-                      "新条目请使用密钥登录，或选中后点击“编辑服务器”重新设置密码。")
+                      "新条目请使用密钥登录，或右键点击该服务器选择“编辑服务器”重新设置密码。")
 
     def close_window(self, *_):
         sessions = [session for group in self.groups.values() for session in group.get_children()]
         count = sum(session.active for session in sessions)
         transfers = len(self.files.manager.active())
         if (count or transfers) and not self.confirm(
-                "关闭 zTermPy？", f"还有 {count} 个活动会话、{transfers} 个文件任务。\n"
+                "关闭 wTerm？", f"还有 {count} 个活动会话、{transfers} 个文件任务。\n"
                 "关闭将终止会话并取消文件任务；选择取消可继续等待。"):
             return True
         self.files.close()
@@ -2328,9 +2347,9 @@ class Window(Gtk.ApplicationWindow):
 
 class Application(Gtk.Application):
     def __init__(self):
-        GLib.set_prgname("ztermpy")
-        GLib.set_application_name("zTermPy")
-        super().__init__(application_id="local.ztermpy.App", flags=Gio.ApplicationFlags.FLAGS_NONE)
+        GLib.set_prgname("wterm")
+        GLib.set_application_name("wTerm")
+        super().__init__(application_id="local.wterm.App", flags=Gio.ApplicationFlags.FLAGS_NONE)
         self.watchdog = None
         self.heartbeat_timer = None
 
@@ -2339,7 +2358,7 @@ class Application(Gtk.Application):
         try:
             diagnostics.setup_logging()
         except OSError as error:
-            print(f"zTerm: diagnostic log unavailable ({type(error).__name__})", file=sys.stderr)
+            print(f"wTerm: diagnostic log unavailable ({type(error).__name__})", file=sys.stderr)
         else:
             diagnostics.capture_toolkit_warnings()
             self.watchdog = diagnostics.start_mainloop_watchdog()
