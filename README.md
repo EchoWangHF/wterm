@@ -1,35 +1,52 @@
 # wTerm（Python / GTK3 版）
 
 > 本仓库由 zhou411X 的 Python / GTK3 终端归档版（`v0.2.14`）派生，现以 **wTerm** 的名义继续维护。
+> 当前版本 **v0.2.15**，变更内容见 [更新记录](CHANGELOG.md)。
 
-wTerm 是是基于 Python、GTK 3 和 VTE 的独立终端应用，支持本地终端与按服务器分组的 SSH 会话。
+wTerm 是基于 Python、GTK 3 和 VTE 的独立终端应用，支持本地终端与按服务器分组的 SSH 会话。
 
-[下载 deb 安装包](https://github.com/EchoWangHF/wterm/releases/latest) · [更新记录](CHANGELOG.md) · [GPL-3.0 许可证](LICENSE)
+[下载 deb 安装包](https://github.com/EchoWangHF/wterm/releases/latest) · [更新记录](CHANGELOG.md) · [使用说明与快捷键](HELP.txt) · [GPL-3.0 许可证](LICENSE)
+
+## v0.2.15 主要变化
+
+- 应用更名为 **wTerm**，启动命令、安装包、桌面入口统一为 `wterm`；已保存的服务器、密码和外观设置自动沿用。
+- 应用图标更换为新 logo，采用透明圆角方形。
+- 侧栏底部的编辑 / 复制 / 移除按钮移入服务器右键菜单。
+- 终端中鼠标拖选即自动复制，空白处左键单击直接粘贴，右键仍弹出复制 / 粘贴 / 全选菜单。
+- 移除 Codex 订阅额度显示。
+
+## 功能一览
+
+### 服务器管理
 
 - 添加服务器时填写显示别名、IP、用户名、密码和端口（默认 22）；侧栏和窗口标题显示别名。密码存入系统钥匙环，留空使用密钥登录。
 - 右键服务器 →“编辑服务器”可修改别名、IP、用户名、密码和端口；密码留空保留原密码，也可清除已保存密码。连接信息用于新会话或重新连接，现有连接继续运行。
 - 右键“复制服务器”按同一 IP/用户名/端口和已存密码新建副本（密码自动复制，无需重输），副本别名自动加“ 副本”后缀。
-- 终端中鼠标拖选文字即自动复制，在空白处左键单击直接粘贴；右键始终弹出复制 / 粘贴 / 全选菜单。
-- 每个服务器拥有独立会话标签，切换服务器保留连接；支持重连及关闭确认。
+- 右键“移除服务器”删除对应连接配置及钥匙环条目；有活动会话时先确认，有未完成文件任务时禁止移除，其他服务器会话保持运行。
 - 左侧服务器支持拖拽排序，插入位置以指示线显示，顺序自动保存并在重启后保留；本地终端固定在顶部。
-- 会话标签显示 `[序号] 活动内容`；识别到 Codex 标题时额外显示 `[CODEX]`。每个标签固定宽度 240（原宽度的 1.5 倍），长标题末尾省略、悬停显示完整内容；关闭按钮在右侧，“+”位于标题栏左侧的服务器展开/收起按钮旁。
+- 每个服务器拥有独立会话标签，切换服务器保留连接；支持重连及关闭确认。
+
+### 会话标签与终端操作
+
+- 会话标签显示 `[序号] 活动内容`；识别到 Codex 标题时额外显示 `[CODEX]`。标签宽度固定，长标题末尾省略、悬停显示完整内容；关闭按钮在右侧，“+”位于标题栏左侧的服务器展开/收起按钮旁。
 - 标签编号始终按从左到右的位置更新，拖拽或关闭后连续排列；`Alt+1 … 9` 对应显示编号。
-- 窗口标题随当前服务器切换；统一底栏左侧显示服务器与当前会话状态，离线后可直接重连，中间显示 Codex 订阅额度。
+- 鼠标拖选文字即自动复制；在空白处左键单击直接粘贴；右键始终弹出复制 / 粘贴 / 全选菜单。
+- 标题栏搜索按钮查找当前终端与保留的历史，各标签独立保存搜索文本；支持匹配高亮、忽略大小写、Enter 下一处、Shift+Enter 上一处和 Esc 关闭。默认快捷键 Ctrl+Shift+F，可在设置中修改。
+- 统一底栏左侧显示当前服务器与会话状态，离线后可直接重连。
+
+### 外观
+
 - “设置”直接打开常规、文字、颜色、背景四类偏好设置；字体和配色预览后保存并应用到所有会话。
-- 标题栏搜索按钮查找当前终端与保留的历史，各标签独立保存搜索文本；支持匹配高亮、忽略大小写、Enter 下一处、Shift+Enter 上一处和 Esc 关闭。默认打开快捷键 Ctrl+Shift+F，可在设置中修改。
-- “设置 → 常规 → 终端滚动”调整滚动缓冲区，默认 9999 行，保存后作用于已有与新会话；终端响铃关闭。
-- “设置 → 常规 → 快捷键”可编辑、清除或恢复默认快捷键，冲突检查通过后保存生效。
-- 主窗口和外观设置窗口在 X11 下请求初始居中，Wayland 下由桌面决定位置；外观设置为独立窗口，可单独移动和缩放，重复打开保留当前预览。
-- 标题栏左侧依次为服务器展开/收起按钮和“+”，右侧依次为搜索、文件夹、设置；侧栏收起后释放内容区空间。文件栏每次启动默认收起，拖动分隔线调宽，重新展开保留本次窗口宽度。
-- 外观设置支持背景不透明度、背景图片、图片强度及图片毛玻璃；文字保持清晰，可选择是否把图片同时应用到终端。
+- 42 套终端配色：Solarized、Gruvbox、PaperColor、Peaksea 的 Light / Dark；Monokai、Ayu、Breadog、Claude、Catppuccin、Dracula、Kanagawa、Nord、One Dark、Rosé Pine 等；六套 GNOME Terminal / Ubuntu 配色。终端与界面均可选择。
+- 应用界面主题覆盖标题栏、侧栏、标签、底栏和菜单；可跟随终端配色、独立搭配，或跟随系统外观，支持预览、取消恢复及保存。
+- 背景支持不透明度、背景图片、图片强度及毛玻璃；文字保持清晰，可选择是否把图片同时应用到终端。随包附带浅色、深色两张背景图。
+- 圆角应用图标和独立桌面启动入口。
+
+### 文件传输与诊断
+
 - SFTP 文件面板支持浏览、文件/目录上传下载、拖入上传、新建目录、重命名和删除文件/空目录；后台队列支持进度、取消、重试及同名处理。
-- 应用界面主题覆盖标题栏、侧栏、标签、底栏和菜单；可跟随终端配色、独立搭配 42 套明暗配色，或跟随系统外观，支持预览、取消恢复及保存。
-- Solarized、Gruvbox、PaperColor、Peaksea 的 Light / Dark 配色及 ANSI 16 色调色板。
-- Gruvbox、PaperColor、Peaksea 的普通/亮 ANSI 色采用本地 Vim 主题的主要语法高亮 RGB；具体着色位置仍由命令程序决定。
-- 支持 Monokai、Ayu Light / Dark、AyuMirage、Breadog、Claude Light / Dark、ClawBeige Light / Dark、DragonBeige、FaultySchematics、NightOwl Light / Dark、RetroTheme、TokyoNight Light / Dark / Storm、VintageLight，以及 Catppuccin（Latte / Frappe / Macchiato / Mocha）、Dracula、Kanagawa、Nord、One Dark、Rosé Pine / Dawn；终端与界面均可选择。
-- PaperColor 额外适配截图中默认 Vim 的注释/语句色槽及 256 色索引 81、121；这是调色板近似，不替代 Vim 的语法主题规则。
-- 六套 GNOME Terminal / Ubuntu 配色：浅黄黑字、白底黑字、黑底灰字、黑底白字、黑底绿字、Ubuntu；连同上述配色共 42 套主题。
-- 圆角应用图标和独立桌面启动入口；配置在重启后保留，不自动重连服务器。
+- 启动时自动写入私有诊断日志，可在“设置 → 常规 → 诊断日志”查看路径。
+- 配置在重启后保留，不自动重连服务器。
 
 ## 安装已发布的 deb 包（推荐）
 
@@ -37,17 +54,17 @@ wTerm 是是基于 Python、GTK 3 和 VTE 的独立终端应用，支持本地�
 需要图形桌面环境；其他 Debian / Ubuntu 版本尚未逐一验证。
 
 从 [Releases](https://github.com/EchoWangHF/wterm/releases) 下载
-`wterm_<版本>_all.deb`，进入下载目录后安装（以 `0.2.14` 为例）：
+`wterm_<版本>_all.deb`，进入下载目录后安装（以 `0.2.15` 为例）：
 
 ```sh
-sudo apt install ./wterm_0.2.14_all.deb
+sudo apt install ./wterm_0.2.15_all.deb
 /usr/bin/wterm
 ```
 
 也支持 `dpkg -i`；如果提示缺少依赖，随后用 apt 补齐：
 
 ```sh
-sudo dpkg -i ./wterm_0.2.14_all.deb
+sudo dpkg -i ./wterm_0.2.15_all.deb
 # 仅当上一步报告缺少依赖时执行：
 sudo apt --fix-broken install
 ```
@@ -108,12 +125,12 @@ SSH 仍先尝试密钥，再通过 askpass 读取保存的密码；首次连接�
 ```sh
 sudo apt install dpkg
 # Python 语法编译检查；不会生成本机架构专用的可执行程序。
-/usr/bin/python3 -m py_compile app.py model.py preferences.py credentials.py quota.py file_browser.py transfer.py diagnostics.py background.py
+/usr/bin/python3 -m py_compile app.py model.py preferences.py credentials.py file_browser.py transfer.py diagnostics.py background.py
 sh build_deb.sh
-sudo apt install ./dist/wterm_0.2.14_all.deb
+sudo apt install ./dist/wterm_0.2.15_all.deb
 ```
 
-默认版本取自源码中的 `VERSION` 文件，也可通过 `sh build_deb.sh 0.2.14` 显式指定版本。
+默认版本取自源码中的 `VERSION` 文件，也可通过 `sh build_deb.sh 0.2.15` 显式指定版本。
 “设置 → 常规 → 关于 wTerm”显示当前运行版本；deb 中的显示版本与打包时指定的版本一致。安装包为 `Architecture: all`，
 包含 Python 源码、桌面入口和图标，运行依赖由 apt 安装。
 系统版启动命令为 `/usr/bin/wterm`，程序放在 `/usr/share/wterm/`，
@@ -197,25 +214,14 @@ Python 致命错误和手动线程栈写入同目录 `crash.log`；仅对运行�
 `crash.log` 超过 2 MiB 时在下次启动截断；单次运行中反复手动转储仍可能增大。
 报告问题时提供日志、发生时间及操作步骤即可；退出并重开应用后才加载本次新增的日志功能。
 
-## Codex 订阅额度
-
-底栏对应当前选中机器上的 CLI 账号，后台每 5 分钟查询，也可手动刷新。
-远端需要 Python 3.9+，可使用密钥、SSH agent 或已存入解锁钥匙环的密码，不会向终端注入命令。
-先在终端会话中确认主机密钥；后台不会弹出主机确认、钥匙环解锁或密码输入窗口。
-Codex 使用已登录 CLI 的官方 [account/rateLimits/read](https://learn.chatgpt.com/docs/app-server) 接口。
-不读取或传输 Codex 登录凭据，不修改远端 CLI 配置。悬停可查看数据时间；
-暂无数据或已过重置点时不会显示虚假的 0%。显示范围为 Codex 主/次额度，
-模型专属额度及额外付费用量不在此范围。连接要求详见 [HELP.txt](HELP.txt)。
-
 ## 验证
 
 测试需要 `xvfb` 和 `xauth`，使用临时配置与本地模拟进程，不连接真实 SSH 服务器。
 
 ```sh
 sudo apt install xvfb xauth openssh-sftp-server
-/usr/bin/python3 -m py_compile app.py model.py preferences.py credentials.py quota.py file_browser.py transfer.py diagnostics.py background.py test_workbench.py test_preferences.py test_quota.py test_credentials.py test_transfer.py test_file_browser.py test_diagnostics.py test_background.py
+/usr/bin/python3 -m py_compile app.py model.py preferences.py credentials.py file_browser.py transfer.py diagnostics.py background.py test_workbench.py test_preferences.py test_credentials.py test_transfer.py test_file_browser.py test_diagnostics.py test_background.py
 /usr/bin/python3 test_credentials.py
-/usr/bin/python3 test_quota.py
 /usr/bin/python3 test_transfer.py
 /usr/bin/python3 test_diagnostics.py
 GDK_BACKEND=x11 xvfb-run -a /usr/bin/python3 -m unittest test_workbench test_preferences
@@ -224,9 +230,9 @@ GDK_BACKEND=x11 xvfb-run -a /usr/bin/python3 test_background.py
 ```
 
 测试涵盖独立服务器表单、右键编辑/复制/移除、鼠标选中自动复制与左键单击粘贴、侧栏排序持久化、旧配置兼容、密码保留/替换/清除及失败回滚、
-异步保存期间的关闭/删除/重名处理、旧账号额度结果丢弃、askpass 目标匹配、SSH 用户/IP/端口覆盖、
+异步保存期间的关闭/删除/重名处理、askpass 目标匹配、SSH 用户/IP/端口覆盖、
 配置保存、PTY 输入输出、会话切换和回收、外观保存恢复，
-以及 30 套主题的实际 ANSI/前景/背景色块渲染、旧主题配置迁移、界面主题预览/保存/窗口隔离、标签布局/排序/溢出滚动、重排编号与 Alt 快捷键对应和统一底栏状态/重连。
+以及 42 套主题的实际 ANSI/前景/背景色块渲染、旧主题配置迁移、界面主题预览/保存/窗口隔离、标签布局/排序/溢出滚动、重排编号与 Alt 快捷键对应和统一底栏状态/重连。
 “在线”依据当前会话进程状态；真实 SSH 断网场景尚未验证。
 截图是测试生成物，不纳入版本控制。
 SFTP 测试使用临时目录和本机 SFTP 子系统；安装 openssh-server 后还会验证仅监听回环地址的

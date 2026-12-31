@@ -53,7 +53,7 @@ class TerminalPreferencesTests(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.store = AliasStore(Path(self.directory.name) / "servers.json")
         self.store.save(["other"])
-        self.window = Window(store=self.store, enable_quota=False, command_factory=lambda _: ["/bin/cat"])
+        self.window = Window(store=self.store, command_factory=lambda _: ["/bin/cat"])
         self.window.confirm = lambda *_: True
         self.addCleanup(self.close_window)
         self.window.server_list.select_row(self.window.rows[""])
@@ -157,7 +157,7 @@ class TerminalPreferencesTests(unittest.TestCase):
         pump_until(lambda: fresh.alive)
         self.assertEqual(fresh.terminal.get_scrollback_lines(), 1234)
         self.assertFalse(fresh.terminal.get_audible_bell())
-        other = Window(store=self.store, enable_quota=False, command_factory=lambda _: ["/bin/cat"])
+        other = Window(store=self.store, command_factory=lambda _: ["/bin/cat"])
         try:
             self.assertEqual(other.preferences["scrollback_lines"], 1234)
             preview = AppearanceDialog(other)

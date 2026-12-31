@@ -32,7 +32,6 @@ from background import BackgroundBox, BackgroundRenderer, enabled as background_
 import credentials
 import diagnostics
 from file_browser import FileTransfers
-from quota import fetch as fetch_quota, display as display_quota
 
 LOG = logging.getLogger("wterm.app")
 APP_VERSION = Path(__file__).with_name("VERSION").read_text(encoding="utf-8").strip()
@@ -661,7 +660,7 @@ class AppearanceDialog(Gtk.Dialog):
         general = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=12)
         general_title = Gtk.Label(xalign=0)
         general_title.set_markup("<b>wTerm · 终端偏好设置</b>")
-        general_sub = Gtk.Label(label="管理终端滚动缓冲区、快捷键、订阅额度与诊断日志", xalign=0)
+        general_sub = Gtk.Label(label="管理终端滚动缓冲区、快捷键与诊断日志", xalign=0)
         general_sub.get_style_context().add_class("dim-label")
         general.pack_start(general_title, False, False, 0)
         general.pack_start(general_sub, False, False, 0)
@@ -669,7 +668,6 @@ class AppearanceDialog(Gtk.Dialog):
         for icon_name, title, subtitle, callback in (
                 ("wterm-scroll-symbolic", "终端滚动", f"设置滚动缓冲区行数（当前 {scrollback} 行）", window.show_terminal_settings),
                 ("wterm-keyboard-symbolic", "快捷键", "自定义查找、字体缩放与标签切换快捷键", window.show_shortcuts),
-                ("wterm-gauge-symbolic", "订阅额度", "配置 Codex 订阅额度显示与刷新", window.quota_settings),
                 ("wterm-file-text-symbolic", "诊断日志", "查看日志位置、进程 PID 与调试选项", window.show_diagnostics),
                 ("wterm-info-symbolic", "关于 wTerm", f"查看当前版本 v{APP_VERSION} 与开源许可", window.show_about)):
             general.pack_start(_settings_row_button(icon_name, title, subtitle, callback), False, False, 0)
@@ -1152,7 +1150,7 @@ class ServerDialog(Gtk.Dialog):
             self.set_response_sensitive(Gtk.ResponseType.CANCEL, True)
         if self.save_application:
             self.save_application.release()
-        if committed and error and not self.owner.quota_closed:
+        if committed and error and not self.owner.closed:
             self.owner.info("服务器已保存，密码清理未完成", error)
         return False
 
@@ -1556,7 +1554,7 @@ class SessionNotebook(Gtk.Notebook):
 
 
 class Window(Gtk.ApplicationWindow):
-    def __init__(self, application=None, store=None, command_factory=None, enable_quota=True):
+    def __init__(self, application=None, store=None, command_factory=None):
         super().__init__(application=application, title="wTerm")
         visual = self.get_screen().get_rgba_visual()
         if visual:
@@ -1594,10 +1592,7 @@ class Window(Gtk.ApplicationWindow):
         self.command_factory = command_factory or self.default_command
         self.groups, self.rows, self.counters = {}, {}, {}
         self.current = None
-        self.quota_enabled = enable_quota
-        self.quota_cache = {}
-        self.quota_busy = False
-        self.quota_closed = False
+        self.closed = False
         self.load_error = None
         try:
             self.aliases = self.store.load()
@@ -1656,16 +1651,6 @@ class Window(Gtk.ApplicationWindow):
         self.reconnect.set_no_show_all(True)
         connection.pack_start(self.reconnect, False, False, 0)
         self.status_bar.pack_start(connection, False, False, 0)
-        self.quota_label = Gtk.Label(label="选择服务器后显示 Codex 订阅额度")
-        self.quota_label.set_ellipsize(Pango.EllipsizeMode.END)
-        self.quota_label.set_max_width_chars(55)
-        self.quota_label.set_justify(Gtk.Justification.CENTER)
-        self.status_bar.set_center_widget(self.quota_label)
-        self.quota_refresh = button("", lambda _: self.refresh_quota(force=True), "刷新当前服务器订阅额度",
-                                    icon_name="wterm-refresh-symbolic")
-        self.quota_refresh.get_accessible().set_name("刷新当前服务器订阅额度")
-        self.quota_refresh.set_relief(Gtk.ReliefStyle.NONE)
-        self.status_bar.pack_end(self.quota_refresh, False, False, 0)
         layout.pack_end(self.status_bar, False, False, 0)
         side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=10)
         self.sidebar = side
@@ -1745,8 +1730,7 @@ class Window(Gtk.ApplicationWindow):
         self.sidebar_toggle.connect("toggled", self.toggle_sidebar)
         self.server_list.unselect_all()
         self.stack.set_visible_child_name("welcome")
-        self.connect("destroy", self.stop_quota)
-        self.quota_timer = GLib.timeout_add_seconds(30, self.quota_tick) if enable_quota else None
+        self.connect("destroy", self.on_destroy)
         if self.load_error:
             GLib.idle_add(self.info, "读取配置失败", self.load_error)
         if self.appearance_error:
@@ -1776,11 +1760,8 @@ class Window(Gtk.ApplicationWindow):
         if not self.sidebar_toggle.get_active() and pane.get_position() != SIDEBAR_RAIL_WIDTH:
             pane.set_position(SIDEBAR_RAIL_WIDTH)
 
-    def stop_quota(self, *_):
-        self.quota_closed = True
-        if self.quota_timer is not None:
-            GLib.source_remove(self.quota_timer)
-            self.quota_timer = None
+    def on_destroy(self, *_):
+        self.closed = True
 
     def current_session(self):
         notebook = self.groups.get(self.current)
@@ -1812,72 +1793,6 @@ class Window(Gtk.ApplicationWindow):
     def session_switched(self, notebook, page, index, alias):
         if alias == self.current:
             self.render_status(page)
-
-    def quota_tick(self):
-        self.render_quota()
-        self.refresh_quota()
-        return True
-
-    def render_quota(self):
-        if self.current is None:
-            self.quota_label.set_text("选择服务器后显示 Codex 订阅额度")
-            self.quota_label.set_tooltip_text(None)
-            return
-        record = self.quota_cache.get(self.current)
-        server = self.display_name(self.current)
-        if record is None:
-            text = "Codex · 正在查询 " + server
-        elif "error" in record:
-            text = "Codex · " + record["error"]
-        else:
-            text = display_quota("Codex", record["codex"])
-        self.quota_label.set_text(text)
-        details = [server, text, "使用比例；重置时间按本机时区显示。每 5 分钟自动查询，也可点击 ↻。"]
-        if record:
-            observed = record.get("codex", {}).get("observed")
-            if observed:
-                details.append("数据时间：" + time.strftime("%m-%d %H:%M:%S", time.localtime(observed)))
-        self.quota_label.set_tooltip_text("\n".join(details))
-
-    def refresh_quota(self, force=False):
-        if not self.quota_enabled or self.current is None or self.quota_busy or self.quota_closed:
-            return
-        alias = self.current
-        record = self.quota_cache.get(alias)
-        if not force and record and time.time() - record["fetched"] < 300:
-            return
-        self.quota_busy = True
-        self.quota_refresh.set_sensitive(False)
-        profile = self.profiles.get(alias)
-
-        def work():
-            result = fetch_quota(alias, profile)
-            if not self.quota_closed:
-                GLib.idle_add(self.quota_received, alias, result, profile)
-
-        threading.Thread(target=work, daemon=True).start()
-
-    def quota_received(self, alias, result, profile=None):
-        if self.quota_closed:
-            return False
-        self.quota_busy = False
-        self.quota_refresh.set_sensitive(True)
-        if profile != self.profiles.get(alias) or (alias and alias not in self.aliases):
-            self.refresh_quota()
-            return False
-        result["fetched"] = time.time()
-        self.quota_cache[alias] = result
-        self.render_quota()
-        self.refresh_quota()
-        return False
-
-    def quota_settings(self):
-        self.info("Codex 订阅额度", "底栏显示当前所选机器上的 Codex 订阅使用比例和重置时间。\n"
-                  "请在该机器安装 codex CLI，并使用订阅账号登录。\n"
-                  "远端需要 Python 3.9+，使用密钥、agent 或已存入解锁钥匙环的密码。\n"
-                  "请先连接一次并确认服务器主机密钥；后台查询不会弹出登录提示。\n"
-                  "每 5 分钟自动刷新，也可点击底栏右侧 ↻。\n"
-                  "重置时间按本机时区显示，悬停可查看数据时间。")
 
     def show_shortcuts(self):
         return self.show_terminal_settings(1)
@@ -2028,9 +1943,6 @@ class Window(Gtk.ApplicationWindow):
                 session.argv = self.command_factory(alias)
         self.update_server_title()
         self.render_status()
-        self.quota_cache.pop(alias, None)
-        self.render_quota()
-        self.refresh_quota()
 
     def server_context_menu(self, alias):
         menu = Gtk.Menu()
@@ -2140,8 +2052,6 @@ class Window(Gtk.ApplicationWindow):
         self.current = row.alias
         self.files.select_server(row.alias)
         self.update_server_title()
-        self.render_quota()
-        self.refresh_quota()
         if row.alias not in self.groups:
             notebook = SessionNotebook()
             notebook.connect_after("switch-page", self.session_switched, row.alias)
@@ -2202,7 +2112,7 @@ class Window(Gtk.ApplicationWindow):
                 try:
                     credentials.delete_password(profile.get("credential_id", alias))
                 except Exception:
-                    if not self.quota_closed:
+                    if not self.closed:
                         GLib.idle_add(self.info, "钥匙环条目未移除",
                                       "请在系统“密码和密钥”中移除 wTerm · " + profile["name"] + "。")
             threading.Thread(target=clear_secret, daemon=True).start()
@@ -2223,7 +2133,6 @@ class Window(Gtk.ApplicationWindow):
         if removing_current:
             self.stack.set_visible_child_name("welcome")
         self.update_server_title()
-        self.render_quota()
         self.render_status()
 
     def duplicate_alias(self, alias=None):

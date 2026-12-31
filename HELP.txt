@@ -15,7 +15,6 @@ IP 支持 IPv4/IPv6；用户名必填；显示别名留空时使用 IP，别名�
 新增服务器的 IP、用户名和端口以表单为准，密钥和跳板等其他设置仍由 OpenSSH 管理。
 旧版本已保存的服务器继续保留，按别名或目标 IP 匹配 ~/.bashrc 中的直接 SSH 命令，
 优先采用其中指定的用户和选项；不执行 .bashrc、变量展开或复杂 shell 命令。
-终端连接和 Codex 后台查询共用相同的连接配置。
 所有 SSH 连接默认带 ServerAliveInterval=60、ServerAliveCountMax=3，每隔约 60 秒发送保活信号，
 避免 NAT 或防火墙静默断开；.bashrc 别名中显式指定的保活参数优先。
 右键左侧服务器 →“编辑服务器”可修改显示别名、IP、用户名、密码和端口。
@@ -149,21 +148,9 @@ Alt+1 … 9               按位置切换标签
 Ctrl+PageUp / PageDown   前后切换标签
 Ctrl+加号 / 减号 / 0     放大 / 缩小 / 重置字体
 
-订阅额度：
-统一底栏中间显示当前机器 Codex 的已用比例和重置时间，切换服务器随之更新。
-查询在后台进行，每 5 分钟自动刷新；右侧 ↻ 可手动刷新，悬停查看数据时间。
-重置时间使用工作台所在机器的时区；已到重置时间的旧数据标记“待刷新”。
-远端需 Python 3.9+，使用密钥/agent，或已存入解锁钥匙环的密码。
-请先建立一次终端会话确认主机密钥，后台查询不会弹出登录或解锁提示。
-Codex：服务器需安装 codex CLI 并使用订阅账号登录；仅调用官方额度读取接口。
-未返回数据、未登录、网络失败均显示具体状态，不将缺失数据显示为 0%。
-额度仅覆盖官方提供的 Codex 主额度/次额度，不代表模型专属额度或 API 余额。
-工作台不读取或传输 Codex 登录凭据，不会修改远端 CLI 配置。
-
 开发验证：
-/usr/bin/python3 -m py_compile app.py model.py preferences.py credentials.py quota.py test_workbench.py test_quota.py test_credentials.py
+/usr/bin/python3 -m py_compile app.py model.py preferences.py credentials.py test_workbench.py test_credentials.py
 /usr/bin/python3 test_credentials.py
-/usr/bin/python3 test_quota.py
 GDK_BACKEND=x11 xvfb-run -a /usr/bin/python3 -m unittest test_workbench test_preferences
 
 依赖：python3-gi、gir1.2-gtk-3.0、gir1.2-vte-2.91、gir1.2-secret-1、openssh-client。

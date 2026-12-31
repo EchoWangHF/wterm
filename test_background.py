@@ -31,7 +31,7 @@ class BackgroundTests(unittest.TestCase):
         self.root = Path(self.temporary.name)
         self.path = self.root / 'wallpaper "中文".png'
         Image.new("RGB", (120, 120), (240, 80, 40)).save(self.path)
-        self.window = Window(store=AliasStore(self.root / "servers.json"), enable_quota=False,
+        self.window = Window(store=AliasStore(self.root / "servers.json"),
                              command_factory=lambda _: ["/bin/sh", "-c", "read line"])
         self.window.confirm = lambda *_: True
 
@@ -106,7 +106,7 @@ class BackgroundTests(unittest.TestCase):
         dialog.response(Gtk.ResponseType.OK)
         self.assertEqual(window.appearance_store.load(), expected)
         window.destroy()
-        self.window = Window(store=AliasStore(self.root / "servers.json"), enable_quota=False)
+        self.window = Window(store=AliasStore(self.root / "servers.json"))
         self.assertEqual(self.window.appearance, expected)
         pump_until(lambda: self.window.background_renderer.pixbuf is not None)
         self.assertFalse(self.window.files.panel.get_visible())

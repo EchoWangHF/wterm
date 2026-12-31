@@ -27,7 +27,7 @@ class FileBrowserTests(unittest.TestCase):
         self.resolver = patch("file_browser.endpoint_for",
                               side_effect=lambda alias, profile=None: self.endpoints[alias])
         self.resolver.start()
-        self.window = Window(store=store, enable_quota=False, command_factory=lambda _: ["/bin/cat"])
+        self.window = Window(store=store, command_factory=lambda _: ["/bin/cat"])
         self.window.confirm = lambda *_: True
         self.files = self.window.files
 

@@ -293,7 +293,7 @@ class TerminalTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             store = AliasStore(Path(directory) / "servers.json")
             store.save([])
-            window = Window(store=store, enable_quota=False,
+            window = Window(store=store,
                             command_factory=lambda _: ["/bin/cat"])
             window.confirm = lambda *_: True
             try:
@@ -323,7 +323,7 @@ class TerminalTests(unittest.TestCase):
         from app import Window, Gdk, Gtk, Vte
 
         with tempfile.TemporaryDirectory() as directory:
-            window = Window(enable_quota=False, store=AliasStore(Path(directory) / "servers.json"),
+            window = Window(store=AliasStore(Path(directory) / "servers.json"),
                             command_factory=lambda _: ["/bin/cat"])
             window.confirm = lambda *_: True
             try:
@@ -391,7 +391,7 @@ class TerminalTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             store = AliasStore(Path(directory) / "servers.json")
             store.save([])
-            window = Window(store=store, enable_quota=False,
+            window = Window(store=store,
                             command_factory=lambda _: ["/bin/cat"])
             window.confirm = lambda *_: True
             try:
@@ -458,7 +458,7 @@ class TerminalTests(unittest.TestCase):
             profile = {"name": "原服务器", "host": "192.0.2.10", "username": "old-user",
                        "port": 22, "password_saved": False}
             store.save(["server-a", "server-b"], {"server-a": profile})
-            window = Window(store=store, enable_quota=False, command_factory=lambda _: ["/bin/cat"])
+            window = Window(store=store, command_factory=lambda _: ["/bin/cat"])
             try:
                 pump_until(lambda: window.rows["server-a"].get_allocated_height() > 1)
                 row = window.rows["server-a"]
@@ -523,7 +523,7 @@ class TerminalTests(unittest.TestCase):
                              "port": 22, "password_saved": False},
                 "server-b": {"name": "开发服务器 B", "host": "192.0.2.11", "username": "zhouyawei",
                              "port": 22, "password_saved": False}})
-            window = Window(store=store, enable_quota=False,
+            window = Window(store=store,
                             command_factory=lambda _: ["/bin/cat"])
             window.confirm = lambda *args: True
             try:
@@ -589,7 +589,7 @@ class TerminalTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             store = AliasStore(Path(directory) / "servers.json")
-            window = Window(enable_quota=False, store=store, command_factory=lambda _: ["/bin/cat"])
+            window = Window(store=store, command_factory=lambda _: ["/bin/cat"])
             try:
                 window.server_list.select_row(window.rows[""])
                 session = window.current_session()
@@ -645,7 +645,7 @@ class TerminalTests(unittest.TestCase):
             store.save(["server-a"], {"server-a": {"name": "原服务器", "host": "192.0.2.10",
                                                     "username": "zhouyawei", "port": 22,
                                                     "password_saved": True}})
-            window = Window(store=store, enable_quota=False,
+            window = Window(store=store,
                             command_factory=lambda _: ["/bin/cat"])
             try:
                 with patch("credentials.lookup_password", return_value="test-only-password") as lookup, \
@@ -677,7 +677,7 @@ class TerminalTests(unittest.TestCase):
             store.save(["server-a"], {"server-a": {"name": "原服务器", "host": "192.0.2.10",
                                                     "username": "zhouyawei", "port": 22,
                                                     "password_saved": False}})
-            window = Window(store=store, enable_quota=False,
+            window = Window(store=store,
                             command_factory=lambda _: ["/bin/cat"])
             try:
                 with patch("credentials.save_password") as save:
@@ -706,7 +706,7 @@ class TerminalTests(unittest.TestCase):
                 if old_key != "server-a":
                     profile["credential_id"] = old_key
                 store.save(["server-a"], {"server-a": profile})
-                window = Window(store=store, enable_quota=False)
+                window = Window(store=store)
                 try:
                     with patch("app.credentials.save_password") as save, \
                             patch("app.credentials.delete_password") as delete:
@@ -769,7 +769,7 @@ class TerminalTests(unittest.TestCase):
             profile = {"name": "服务器", "host": "192.0.2.10", "username": "zhouyawei", "port": 22,
                        "password_saved": True, "credential_id": "password-existing"}
             store.save(["server-a"], {"server-a": profile})
-            window = Window(store=store, enable_quota=False)
+            window = Window(store=store)
             try:
                 dialog = window.edit_dialog("server-a")
                 dialog.password.set_text("test-only-password")
@@ -801,7 +801,7 @@ class TerminalTests(unittest.TestCase):
                 profile = {"name": "原服务器", "host": "192.0.2.10", "username": "zhouyawei",
                            "port": 22, "password_saved": False}
                 store.save(["server-a"], {"server-a": profile})
-                window = Window(store=store, enable_quota=False)
+                window = Window(store=store)
                 dialog = window.edit_dialog("server-a")
                 dialog.name.set_text("新别名")
                 dialog.password.set_text("test-only-password")
@@ -848,7 +848,7 @@ class TerminalTests(unittest.TestCase):
             command = ["/usr/bin/ssh", "-F", str(config), "-l", "zhouyawei", "old-server"]
             store = AliasStore(Path(directory) / "servers.json")
             store.save(["old-server"])
-            window = Window(store=store, enable_quota=False)
+            window = Window(store=store)
             try:
                 with patch("model.ssh_command", return_value=command):
                     profile = legacy_server_profile("old-server")
@@ -865,26 +865,6 @@ class TerminalTests(unittest.TestCase):
             finally:
                 window.destroy()
 
-    def test_quota_result_for_old_profile_is_discarded_after_edit(self):
-        from unittest.mock import patch
-        from app import Window
-
-        with tempfile.TemporaryDirectory() as directory:
-            store = AliasStore(Path(directory) / "servers.json")
-            old = {"name": "服务器", "host": "192.0.2.10", "username": "old-user", "port": 22}
-            store.save(["server-a"], {"server-a": old})
-            window = Window(store=store, enable_quota=False)
-            try:
-                window.profiles["server-a"] = dict(old, username="new-user")
-                window.quota_busy = True
-                with patch.object(window, "refresh_quota") as refresh:
-                    window.quota_received("server-a", {"status": "old account"}, old)
-                    self.assertNotIn("server-a", window.quota_cache)
-                    self.assertFalse(window.quota_busy)
-                    refresh.assert_called_once_with()
-            finally:
-                window.destroy()
-
     def test_server_drag_cancellation_waits_for_initialization(self):
         from types import SimpleNamespace
         from app import Window, Gtk, Gdk
@@ -892,7 +872,7 @@ class TerminalTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             store = AliasStore(Path(directory) / "servers.json")
             store.save(["server-a"])
-            window = Window(store=store, enable_quota=False,
+            window = Window(store=store,
                             command_factory=lambda _: ["/bin/cat"])
             window.confirm = lambda *_: True
             events = []
@@ -943,7 +923,7 @@ class TerminalTests(unittest.TestCase):
                 "server-c": {"name": "组 C", "host": "192.0.2.12", "username": "test-user", "port": 22},
             }
             store.save(list(profiles), profiles)
-            window = Window(store=store, enable_quota=False, command_factory=lambda _: ["/bin/cat"])
+            window = Window(store=store, command_factory=lambda _: ["/bin/cat"])
             window.confirm = lambda *_: True
             reopened = None
             try:
@@ -988,7 +968,7 @@ class TerminalTests(unittest.TestCase):
                 self.assertFalse(window.rows["server-b"].get_child_visible())
                 window.search.set_text("")
                 window.server_list.invalidate_filter()
-                reopened = Window(store=AliasStore(store.path), enable_quota=False)
+                reopened = Window(store=AliasStore(store.path))
                 self.assertEqual([row.alias for row in reopened.server_list.get_children()],
                                  ["", "server-b", "server-a", "server-c"])
                 self.assertEqual(reopened.groups, {})
@@ -1017,7 +997,7 @@ class TerminalTests(unittest.TestCase):
             with self.subTest(close_owner=close_owner), tempfile.TemporaryDirectory() as directory:
                 store = AliasStore(Path(directory) / "servers.json")
                 store.save(["legacy-server"])
-                window = Window(store=store, enable_quota=False)
+                window = Window(store=store)
                 dialog = window.add_dialog()
                 dialog.host.set_text("192.0.2.10")
                 dialog.username.set_text("test-user")
@@ -1062,7 +1042,7 @@ class TerminalTests(unittest.TestCase):
         from app import AppearanceDialog, Window, Gdk, Gtk
 
         with tempfile.TemporaryDirectory() as directory:
-            window = Window(enable_quota=False, store=AliasStore(Path(directory) / "servers.json"),
+            window = Window(store=AliasStore(Path(directory) / "servers.json"),
                             command_factory=lambda _: ["/bin/cat"])
             window.confirm = lambda *_: True
             dialog = None
@@ -1134,7 +1114,7 @@ class TerminalTests(unittest.TestCase):
         from app import Window, Gdk, Gtk
 
         with tempfile.TemporaryDirectory() as directory:
-            window = Window(store=AliasStore(Path(directory) / "servers.json"), enable_quota=False,
+            window = Window(store=AliasStore(Path(directory) / "servers.json"),
                             command_factory=lambda _: ["/bin/cat"])
             window.confirm = lambda *_: True
             try:
@@ -1182,7 +1162,7 @@ class TerminalTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             store = AliasStore(Path(directory) / "servers.json")
             store.save(["dev-server"])
-            window = Window(store=store, enable_quota=False,
+            window = Window(store=store,
                             command_factory=lambda _: ["/usr/bin/python3", "-u", "-c", script])
             window.confirm = lambda *_: True
             try:
@@ -1251,7 +1231,7 @@ class TerminalTests(unittest.TestCase):
         from app import Window, Gdk
 
         with tempfile.TemporaryDirectory() as directory:
-            window = Window(store=AliasStore(Path(directory) / "servers.json"), enable_quota=False,
+            window = Window(store=AliasStore(Path(directory) / "servers.json"),
                             command_factory=lambda _: ["/bin/cat"])
             window.confirm = lambda *_: True
             try:
@@ -1314,7 +1294,7 @@ class TerminalTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             store = AliasStore(Path(directory) / "servers.json")
             store.save(["legacy-server"])
-            window = Window(store=store, enable_quota=False, command_factory=lambda _: ["/bin/cat"])
+            window = Window(store=store, command_factory=lambda _: ["/bin/cat"])
             window.confirm = lambda *_: True
             try:
                 with patch("app.bash_ssh_aliases", return_value={"lab": {"user": "zhouyawei"}}):
@@ -1365,7 +1345,7 @@ class TerminalTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             store = AliasStore(Path(directory) / "servers.json")
             store.save([])
-            window = Window(store=store, enable_quota=False)
+            window = Window(store=store)
             dialog = window.add_dialog()
             dialog.host.set_text("192.0.2.10")
             dialog.username.set_text("zhouyawei")
@@ -1436,9 +1416,9 @@ class TerminalTests(unittest.TestCase):
             appearance.path.parent.mkdir(parents=True)
             appearance.path.write_text(json.dumps(legacy))
             before = appearance.path.read_bytes()
-            window = Window(enable_quota=False, store=store,
+            window = Window(store=store,
                             command_factory=lambda _: ["/bin/sh", "-c", "read line"])
-            other = Window(enable_quota=False, store=other_store)
+            other = Window(store=other_store)
             dialog = None
             window.confirm = lambda *_: True
             try:
@@ -1483,7 +1463,7 @@ class TerminalTests(unittest.TestCase):
                 self.assertEqual(session.pid, pid)
                 window.close_window()
                 window.destroy()
-                window = Window(enable_quota=False, store=store)
+                window = Window(store=store)
                 self.assertEqual(window.appearance, expected)
                 pump_until(lambda: background(window.header) == rgba(interface_colors(expected)["surface"]).to_string())
                 dialog = AppearanceDialog(window)
@@ -1610,7 +1590,7 @@ class TerminalTests(unittest.TestCase):
         context = GLib.MainContext.default()
         names = list(THEMES)
         with tempfile.TemporaryDirectory() as directory:
-            window = Window(enable_quota=False, store=AliasStore(Path(directory) / "servers.json"))
+            window = Window(store=AliasStore(Path(directory) / "servers.json"))
             dialog = None
             try:
                 for name in names:
@@ -1674,7 +1654,7 @@ class TerminalTests(unittest.TestCase):
             "ubuntu-default": ["#12488b", "#a2734c", "#5fd7ff", "#87ffaf"],
         }
         with tempfile.TemporaryDirectory() as directory:
-            window = Window(enable_quota=False, store=AliasStore(Path(directory) / "servers.json"))
+            window = Window(store=AliasStore(Path(directory) / "servers.json"))
             dialog = AppearanceDialog(window)
             try:
                 for theme, expected in cases.items():
@@ -1734,7 +1714,7 @@ class TerminalTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             store = AliasStore(Path(directory) / "servers.json")
             store.save(["dev-server"])
-            window = Window(enable_quota=False, store=store, command_factory=lambda alias: ["/bin/sh", "-c", "read line"])
+            window = Window(store=store, command_factory=lambda alias: ["/bin/sh", "-c", "read line"])
             window.confirm = lambda *args: True
             dialogs = []
             try:
@@ -1799,7 +1779,7 @@ class TerminalTests(unittest.TestCase):
                 window.close_window()
                 window.destroy()
                 pump_until(lambda: all(not Path(f"/proc/{pid}").exists() for pid in pids))
-                window = Window(enable_quota=False, store=store, command_factory=lambda alias: ["/bin/sh", "-c", "read line"])
+                window = Window(store=store, command_factory=lambda alias: ["/bin/sh", "-c", "read line"])
                 window.confirm = lambda *args: True
                 self.assertEqual(window.appearance, expected)
                 self.assertEqual(window.aliases, ["dev-server"])
@@ -1837,7 +1817,7 @@ class TerminalTests(unittest.TestCase):
             self.fail("Timed out waiting for spawn callback or child cleanup")
 
         with tempfile.TemporaryDirectory() as directory, patch.object(Session, "spawned", spawned):
-            window = Window(enable_quota=False, store=AliasStore(Path(directory) / "servers.json"),
+            window = Window(store=AliasStore(Path(directory) / "servers.json"),
                             command_factory=lambda alias: [str(Path(directory) / "missing")])
             window.confirm = lambda *args: True
             try:
@@ -1898,7 +1878,7 @@ class TerminalTests(unittest.TestCase):
             command = ["/bin/sh", "-c",
                        "printf 'READY\\n'; while IFS= read -r line; do "
                        "[ \"$line\" = exit ] && exit 7; printf 'REPLY=%s\\n' \"$line\"; done"]
-            window = Window(enable_quota=False, store=store, command_factory=lambda alias: command)
+            window = Window(store=store, command_factory=lambda alias: command)
             window.confirm = lambda *args: True
             try:
                 self.assertEqual(window.groups, {}, "Startup must not connect automatically")
@@ -1944,13 +1924,6 @@ class TerminalTests(unittest.TestCase):
                 self.assertEqual(window.connection_label.get_text(), "build-server · 在线")
                 window.server_list.select_row(window.rows["dev-server"])
                 self.assertIs(window.stack.get_visible_child(), window.groups["dev-server"].panel)
-                # A late response from another server must never replace the visible account.
-                window.quota_received("dev-server", {
-                    "codex": {"windows": [{"label": "5h", "used": 24, "reset": time.time() + 3600}]}})
-                window.quota_received("build-server", {
-                    "codex": {"message": "OTHER-SERVER"}})
-                self.assertIn("24%", window.quota_label.get_text())
-                self.assertNotIn("OTHER-SERVER", window.quota_label.get_text())
                 self.assertTrue(first.alive and second.alive and remote.alive)
                 self.assertEqual(window.groups["dev-server"].get_n_pages(), 2)
                 first.terminal.feed_child(b"exit\n")
@@ -1995,11 +1968,7 @@ class TerminalTests(unittest.TestCase):
                                                    window.get_allocated_width(), window.get_allocated_height())
                 self.assertFalse(first.tab_label.get_layout().is_ellipsized(),
                                  "A normal server name and session number must be visible")
-                self.assertIs(window.quota_label.get_parent(), window.status_bar)
                 self.assertIs(window.connection_label.get_parent().get_parent(), window.status_bar)
-                quota_x = window.quota_label.translate_coordinates(window.status_bar, 0, 0)[0]
-                self.assertAlmostEqual(quota_x + window.quota_label.get_allocated_width() / 2,
-                                       window.status_bar.get_allocated_width() / 2, delta=2)
                 pixbuf.savev(str(Path(__file__).parent / "preview.png"), "png", [], [])
                 remote_pid = remote.pid
                 window.server_list.select_row(window.rows["build-server"])
@@ -2008,7 +1977,6 @@ class TerminalTests(unittest.TestCase):
                 self.assertEqual(store.load(), ["dev-server"])
                 self.assertNotIn("build-server", window.groups)
                 self.assertEqual(window.header.get_title(), "wTerm")
-                self.assertIn("选择服务器", window.quota_label.get_text())
                 self.assertEqual(window.connection_label.get_text(), "未选择服务器")
                 self.assertFalse(window.reconnect.get_visible())
                 window.server_list.select_row(window.rows[""])
@@ -2031,7 +1999,7 @@ class TerminalTests(unittest.TestCase):
         from gi.repository import Gtk
 
         with tempfile.TemporaryDirectory() as directory:
-            window = Window(enable_quota=False, store=AliasStore(Path(directory) / "servers.json"),
+            window = Window(store=AliasStore(Path(directory) / "servers.json"),
                             command_factory=lambda _: ["/bin/sh", "-c", "read line"])
             window.confirm = lambda *_: True
             dialog = None
