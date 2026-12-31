@@ -27,6 +27,39 @@ def pump_until(predicate, timeout=5):
 
 
 class ModelTests(unittest.TestCase):
+    def test_settings_live_in_the_wterm_directory_and_are_copied_from_the_former_one_once(self):
+        profile = {"name": "开发服务器 A", "host": "192.0.2.10", "username": "zhouyawei",
+                   "port": 22, "password_saved": False}
+        with tempfile.TemporaryDirectory() as directory:
+            former, current = Path(directory) / "ssh-workbench", Path(directory) / "wterm"
+            former.mkdir()
+            (former / "servers.json").write_text(json.dumps({"aliases": ["server-one"],
+                                                             "servers": {"server-one": profile}}))
+            (former / "appearance.json").write_text(json.dumps(default_appearance()))
+            (former / "notes.txt").write_text("unrelated")
+            previous = os.environ.get("XDG_CONFIG_HOME")
+            os.environ["XDG_CONFIG_HOME"] = directory
+            try:
+                store = AliasStore()
+                self.assertEqual(store.path, current / "servers.json")
+                self.assertEqual(store.load(), ["server-one"])
+                self.assertEqual(store.profiles, {"server-one": profile})
+                self.assertEqual(AppearanceStore().path, current / "appearance.json")
+                self.assertEqual(AppearanceStore().load(), default_appearance())
+                self.assertEqual(sorted(p.name for p in current.iterdir()),
+                                 ["appearance.json", "servers.json"])
+                # Changes stay with wTerm; the former files are neither followed nor modified.
+                second = dict(profile, host="192.0.2.11")
+                store.save(["server-one", "server-two"], dict(store.profiles, **{"server-two": second}))
+                AliasStore()
+                self.assertEqual(AliasStore().load(), ["server-one", "server-two"])
+                former_servers = json.loads((former / "servers.json").read_text())["servers"]
+                self.assertEqual(former_servers, {"server-one": profile})
+            finally:
+                if previous is None:
+                    os.environ.pop("XDG_CONFIG_HOME", None)
+                else:
+                    os.environ["XDG_CONFIG_HOME"] = previous
     def test_server_profiles_roundtrip_and_validation(self):
         profile = {"name": "开发服务器 A", "host": "192.0.2.10", "username": "zhouyawei",
                    "port": 22, "password_saved": True}

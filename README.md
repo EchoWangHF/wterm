@@ -99,8 +99,8 @@ sh install.sh
 ```
 
 用户级安装文件位于 `${XDG_DATA_HOME:-~/.local/share}/wterm/`，
-设置位于 `${XDG_CONFIG_HOME:-~/.config}/ssh-workbench/`。服务器别名和外观分别保存在
-`servers.json` 和 `appearance.json`。左侧服务器栏底部只有“添加服务器”；编辑、复制、移除服务器统一放在服务器的右键菜单中。
+设置位于 wTerm 自己的配置目录 `${XDG_CONFIG_HOME:-~/.config}/wterm/`。服务器别名、外观和终端偏好分别保存在
+`servers.json`、`appearance.json` 和 `terminal.json`。左侧服务器栏底部只有“添加服务器”；编辑、复制、移除服务器统一放在服务器的右键菜单中。
 点击“添加服务器”可指定 IPv4/IPv6 地址、用户名和端口，
 显示别名留空时使用 IP；这些连接字段优先于 `~/.ssh/config`。密钥和跳板等其他设置仍由 OpenSSH 管理。
 “添加服务器”使用独立窗口，可单独移动、缩放，填写期间主终端仍可操作；重复点击会唤回已有窗口。
@@ -114,7 +114,8 @@ SSH 仍先尝试密钥，再通过 askpass 读取保存的密码；首次连接�
 右键服务器 →“移除服务器”可删除对应连接配置及钥匙环条目，不修改 `.bashrc` 或 `.ssh/config`。
 右键移除作用于所点击的服务器；有活动会话时先确认，有未完成文件任务时禁止移除，其他服务器会话保持运行。
 
-从旧版本升级：配置目录仍是 `${XDG_CONFIG_HOME:-~/.config}/ssh-workbench/`，服务器列表和外观设置无需迁移；
+从旧版本升级：wTerm 首次启动时会把旧配置目录 `${XDG_CONFIG_HOME:-~/.config}/ssh-workbench/` 中的
+`servers.json`、`appearance.json`、`terminal.json` 复制到自己的配置目录（已存在的文件不覆盖），之后两个应用各用各的配置，旧目录原样保留；
 已保存的密码在首次连接时自动迁移到新的钥匙环条目，旧条目随即删除；选择过的内置背景图自动指向新文件名。
 旧版本的启动器和桌面入口不再由本版本维护，可手动删除。
 

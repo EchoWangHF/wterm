@@ -118,8 +118,10 @@ SSH 连接使用 /usr/bin/ssh，优先使用密钥，保存过密码时再通过
 保存密码的会话通过独立窗口确认主机或输入密钥口令；没有保存密码时沿用终端交互。
 服务器密码仅提供给匹配目标用户名和 IP 的密码提示，不用于跳板机或密钥口令。
 
-别名列表：${XDG_CONFIG_HOME:-~/.config}/ssh-workbench/servers.json
-外观配置：${XDG_CONFIG_HOME:-~/.config}/ssh-workbench/appearance.json
+别名列表：${XDG_CONFIG_HOME:-~/.config}/wterm/servers.json
+外观配置：${XDG_CONFIG_HOME:-~/.config}/wterm/appearance.json
+终端偏好：${XDG_CONFIG_HOME:-~/.config}/wterm/terminal.json
+首次启动时自动从旧目录 ${XDG_CONFIG_HOME:-~/.config}/ssh-workbench/ 复制上述文件，旧目录保留不动。
 程序文件：${XDG_DATA_HOME:-~/.local/share}/wterm/
 
 终端搜索与滚动：

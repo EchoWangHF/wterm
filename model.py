@@ -2,12 +2,20 @@
 
 import ipaddress
 import json
+import logging
 import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import subprocess
 import tempfile
+
+LOG = logging.getLogger("wterm")
+CONFIG_DIRECTORY = "wterm"
+SETTINGS_FILES = ("servers.json", "appearance.json", "terminal.json")
+# Releases before the rename kept the same files under this sibling directory.
+LEGACY_CONFIG_DIRECTORY = "ssh-workbench"
 
 
 def valid_alias(alias):
@@ -120,10 +128,34 @@ def validate_server(profile):
     return dict(profile)
 
 
+def settings_path(name):
+    root = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+    return root / CONFIG_DIRECTORY / name
+
+
+def adopt_legacy_settings():
+    """Copy settings saved under the former directory name once; the former files are left untouched."""
+    legacy = settings_path(SETTINGS_FILES[0]).parent.with_name(LEGACY_CONFIG_DIRECTORY)
+    for name in SETTINGS_FILES:
+        source, target = legacy / name, settings_path(name)
+        if not source.is_file() or target.exists():
+            continue
+        try:
+            target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+        except OSError as error:
+            LOG.warning("could not copy %s: %s", source, error)
+        else:
+            LOG.info("copied %s to %s", source, target)
+
+
 class AliasStore:
     def __init__(self, path=None):
-        root = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
-        self.path = Path(path) if path else root / "ssh-workbench/servers.json"
+        if path:
+            self.path = Path(path)
+        else:
+            adopt_legacy_settings()
+            self.path = settings_path("servers.json")
         self.profiles = {}
 
     def load(self):
@@ -496,8 +528,7 @@ def default_appearance():
 
 class AppearanceStore:
     def __init__(self, path=None):
-        root = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
-        self.path = Path(path) if path else root / "ssh-workbench/appearance.json"
+        self.path = Path(path) if path else settings_path("appearance.json")
 
     def validate(self, data):
         if (not isinstance(data, dict)
