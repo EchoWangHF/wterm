@@ -634,7 +634,7 @@ class TerminalTests(unittest.TestCase):
             finally:
                 window.destroy()
 
-    def test_mouse_selection_copies_left_click_pastes_right_click_menu(self):
+    def test_mouse_selection_copies_and_only_menu_pastes(self):
         from app import Window
         from gi.repository import Gdk, Gtk, Vte
 
@@ -666,59 +666,51 @@ class TerminalTests(unittest.TestCase):
                 clipboard.set_text("stale", -1)
                 terminal.feed("SELECTED中\r\n".encode())
                 pump_until(lambda: "SELECTED" in output(terminal))
-                menus = lambda: [top for top in Gtk.Window.list_toplevels() if top.get_visible()]
-                # ASCII and both halves of a wide glyph are occupied cells.
-                width, height = terminal.get_char_width(), terminal.get_char_height()
-                y = terminal.get_allocated_height() - terminal.get_row_count() * height + height // 2
-                for col in (0, 4, 8, 9):
-                    x = 1 + (col + 0.5) * width
+                def left_click(x=200, y=60):
                     terminal.emit("button-press-event", click(terminal, 1, False, x, y))
                     terminal.emit("button-release-event", click(terminal, 1, True, x, y))
-                    self.assertIsNone(session.paste_timer, col)
-                # 单击不复制；左键单击后稍候才粘贴，以便被双击取消。
+
+                def open_menu():
+                    self.assertTrue(terminal.emit("button-press-event", click(terminal, 3, False)))
+                    pump_until(lambda: isinstance(Gtk.grab_get_current(), Gtk.Menu))
+                    menu = Gtk.grab_get_current()
+                    self.assertEqual([item.get_label() for item in menu.get_children()],
+                                     ["复制", "粘贴", "全选"])
+                    return menu
+
+                # Simulate selection between press and release, as in a drag.
                 terminal.emit("button-press-event", click(terminal, 1, False))
-                terminal.emit("button-release-event", click(terminal, 1, True))
-                pump_until(lambda: session.paste_timer is not None)
-                self.assertEqual(clipboard.wait_for_text(), "stale")
-                # 双击选词：第二下按下取消第一下排队的粘贴。
-                terminal.emit("button-press-event", click(terminal, 1, False))
-                self.assertIsNone(session.paste_timer)
-                # 拖动后松开（位置变化）不视为单击，不粘贴。
-                terminal.emit("button-press-event", click(terminal, 1, False))
-                terminal.emit("button-release-event", click(terminal, 1, True, x=80, y=80))
-                self.assertIsNone(session.paste_timer)
-                # 按下左键会清除选区；拖选在按下与松开之间建立选区，松开时自动复制到剪贴板
-                # （VTE 0.76 只能整体全选来模拟选区）。
-                terminal.emit("button-press-event", click(terminal, 1, False))
-                self.assertFalse(terminal.get_has_selection())
                 terminal.select_all()
-                self.assertTrue(terminal.get_has_selection())
                 terminal.emit("button-release-event", click(terminal, 1, True))
                 self.assertEqual(clipboard.wait_for_text().strip(), "SELECTED中")
-                self.assertIsNone(session.paste_timer)
-                # 右键始终弹出“复制 / 粘贴 / 全选”菜单，不直接粘贴。
-                for selected in (True, False):
-                    if not selected:
-                        terminal.unselect_all()
-                    before = len(menus())
-                    self.assertTrue(terminal.emit("button-press-event", click(terminal, 3, False)))
-                    pump_until(lambda: len(menus()) > before)
-                    self.assertEqual(output(terminal).count("SELECTED"), 1)
-                    Gtk.grab_get_current().popdown()
-                    pump_until(terminal.has_focus)
-                # 空白处左键单击：双击间隔过后粘贴剪贴板内容。
-                terminal.emit("button-press-event", click(terminal, 1, False))
-                terminal.emit("button-release-event", click(terminal, 1, True))
-                pump_until(lambda: output(terminal).count("SELECTED") >= 2)
-                clipboard.set_text("SHOULD_NOT_PASTE", -1)
-                terminal.emit("button-press-event", click(terminal, 1, False))
-                terminal.emit("button-release-event", click(terminal, 1, True))
-                self.assertIsNotNone(session.paste_timer)
-                second = window.new_session()
-                self.assertIsNone(session.paste_timer)
-                pump_until(lambda: second.alive)
-                self.assertNotIn("SHOULD_NOT_PASTE", output(terminal))
-                self.assertNotIn("SHOULD_NOT_PASTE", output(second.terminal))
+
+                # Dismissing the menu and clicking blank space must never type
+                # the selection, even after the old double-click timeout.
+                open_menu().popdown()
+                pump_until(terminal.has_focus)
+                left_click()
+                self.assertFalse(terminal.get_has_selection())
+                delay = Gtk.Settings.get_default().get_property("gtk-double-click-time")
+                deadline = time.monotonic() + delay / 1000 + 0.1
+                pump_until(lambda: time.monotonic() >= deadline)
+                self.assertEqual(output(terminal).count("SELECTED"), 1)
+                self.assertEqual(clipboard.wait_for_text().strip(), "SELECTED中")
+
+                # A click on text or an empty cell cannot insert the clipboard.
+                clipboard.set_text("UNREQUESTED", -1)
+                left_click(5, 10)
+                left_click()
+                self.assertTrue(terminal.emit("button-press-event", click(terminal, 2, False)))
+                terminal.emit("button-release-event", click(terminal, 2, True))
+                menu = open_menu()
+                self.assertNotIn("UNREQUESTED", output(terminal))
+                clipboard.set_text("MENU_PASTE", -1)
+                menu.get_children()[1].activate()
+                menu.popdown()
+                pump_until(lambda: "MENU_PASTE" in output(terminal))
+                self.assertEqual(output(terminal).count("MENU_PASTE"), 1)
+                self.assertNotIn("UNREQUESTED", output(terminal))
+                self.assertEqual(output(terminal).count("SELECTED"), 1)
             finally:
                 window.destroy()
 

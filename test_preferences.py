@@ -319,6 +319,30 @@ class TerminalPreferencesTests(unittest.TestCase):
         self.assertEqual(self.terminal.get_scrollback_lines(), 9999)
         self.assertIs(self.window.preferences_dialog, dialog)
 
+    def test_paste_uses_existing_shortcut_and_leaves_ctrl_v_to_terminal(self):
+        from app import Gdk, Vte
+        ctrl = Gdk.ModifierType.CONTROL_MASK
+        shift = Gdk.ModifierType.SHIFT_MASK
+        terminal = self.terminal
+        terminal.grab_focus()
+        pump_until(terminal.has_focus)
+        clipboard = terminal.get_clipboard(Gdk.SELECTION_CLIPBOARD)
+        clipboard.set_text("EXPLICIT_PASTE", -1)
+        self.assertFalse(self.window.key_pressed(self.window, self.event("v", ctrl)))
+        for key in (Gdk.KEY_Insert, Gdk.KEY_KP_Insert):
+            event = Gdk.Event.new(Gdk.EventType.KEY_PRESS)
+            event.keyval = key
+            event.state = shift
+            self.assertTrue(terminal.emit("key-press-event", event))
+        self.assertTrue(self.window.key_pressed(self.window, self.event("V", ctrl | shift)))
+        pump_until(lambda: "EXPLICIT_PASTE" in terminal.get_text_format(Vte.Format.TEXT))
+        self.assertEqual(terminal.get_text_format(Vte.Format.TEXT).count("EXPLICIT_PASTE"), 1)
+        self.window.set_preferences(self.window.preferences_store.save({"shortcuts": {"paste": "F8"}}))
+        with patch.object(terminal, "paste_clipboard") as paste:
+            self.assertFalse(self.window.key_pressed(self.window, self.event("V", ctrl | shift)))
+            self.assertTrue(self.window.key_pressed(self.window, self.event("F8")))
+            paste.assert_called_once_with()
+
     def test_custom_shortcuts_dispatch_disable_and_preserve_entry_editing(self):
         from app import Gdk, Gtk
         dialog = self.window.show_shortcuts()

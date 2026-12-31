@@ -1241,9 +1241,6 @@ class TerminalSearch(Gtk.Box):
 
 
 class Session(Gtk.Box):
-    # Let VTE map the pointer to its own grid, including scrollback and wide glyphs.
-    NONSPACE = Vte.Regex.new_for_match(r"(*UTF)(*UCP)\S+", -1, 0x00000400)
-
     def __init__(self, window, alias, number, argv):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.window, self.alias, self.number, self.argv = window, alias, number, argv
@@ -1251,10 +1248,6 @@ class Session(Gtk.Box):
         self.pending = False
         self.closed = False
         self.pid = None
-        # Mouse clicks: a drag that selects copies; a plain click pastes unless a
-        # second click (double-click selection) follows within the double-click time.
-        self.click = None
-        self.paste_timer = None
         # number is a stable drag identity; tab_title follows the page position.
         self.tab_title = f"[{number}]"
         self.tab_suffix = ""
@@ -1294,11 +1287,9 @@ class Session(Gtk.Box):
         self.status_detail = "正在启动…"
         self.terminal.connect("child-exited", self.exited)
         self.terminal.connect("window-title-changed", self.title_changed)
-        self.terminal.connect("button-press-event", self.context_menu)
         self.terminal.connect("button-press-event", self.pressed)
         self.terminal.connect("button-release-event", self.released)
-        self.terminal.connect("focus-out-event", self.cancel_paste)
-        self.terminal.connect("unmap", self.cancel_paste)
+        self.terminal.connect("key-press-event", self.block_insert_paste)
         self.show_all()
         self.start()
 
@@ -1357,7 +1348,6 @@ class Session(Gtk.Box):
         self.window.render_status()
 
     def exited(self, terminal, status):
-        self.cancel_paste()
         self.alive = self.pending = False
         self.pid = None
         if self.closed:
@@ -1373,10 +1363,17 @@ class Session(Gtk.Box):
         self.activity_title = " ".join((terminal.get_window_title() or "").split())
         self.refresh_tab_label()
 
-    def context_menu(self, terminal, event):
+    def block_insert_paste(self, terminal, event):
+        # VTE also pastes selections or clipboard text on Shift+Insert variants.
+        return (event.keyval in (Gdk.KEY_Insert, Gdk.KEY_KP_Insert)
+                and bool(event.state & Gdk.ModifierType.SHIFT_MASK))
+
+    def pressed(self, terminal, event):
+        if event.button == 2:
+            # VTE would paste the primary selection on middle click.
+            return True
         if event.button != 3:
             return False
-        self.cancel_paste()
         menu = Gtk.Menu()
         self.window.interface_style.attach(menu)
         for name, action in [("复制", lambda _: terminal.copy_clipboard_format(Vte.Format.TEXT)),
@@ -1389,45 +1386,13 @@ class Session(Gtk.Box):
         menu.popup_at_pointer(event)
         return True
 
-    def pressed(self, terminal, event):
-        self.cancel_paste()
-        if (event.button == 1 and event.type == Gdk.EventType.BUTTON_PRESS
-                and Gtk.get_event_widget(event) is terminal
-                and not terminal.event_check_regex_simple(event, [self.NONSPACE], 0)):
-            self.click = (event.x, event.y)
-        return False
-
     def released(self, terminal, event):
-        # Runs after VTE's own release handler, so an empty click has no selection.
-        if event.button != 1:
-            return False
-        if terminal.get_has_selection():
+        if event.button == 1 and terminal.get_has_selection():
             terminal.copy_clipboard_format(Vte.Format.TEXT)
-        elif (self.click and Gtk.get_event_widget(event) is terminal
-              and all(abs(a - b) <= 4 for a, b in zip((event.x, event.y), self.click))
-              and not terminal.event_check_regex_simple(event, [self.NONSPACE], 0)):
-            # Defer the paste: the release of a double-click's first click must not paste.
-            delay = Gtk.Settings.get_default().get_property("gtk-double-click-time")
-            self.paste_timer = GLib.timeout_add(delay, self.click_paste)
-        self.click = None
         return False
-
-    def click_paste(self):
-        self.paste_timer = None
-        if (not self.closed and self.alive and self.window.current_session() is self
-                and self.terminal.has_focus() and not self.terminal.get_has_selection()):
-            self.terminal.paste_clipboard()
-        return GLib.SOURCE_REMOVE
-
-    def cancel_paste(self, *_):
-        self.click = None
-        if self.paste_timer is not None:
-            GLib.source_remove(self.paste_timer)
-            self.paste_timer = None
 
     def dispose(self):
         self.closed = True
-        self.cancel_paste()
         self.cancel.cancel()
         # Destroying the terminal releases its PTY and hangs up the child.
         self.destroy()
